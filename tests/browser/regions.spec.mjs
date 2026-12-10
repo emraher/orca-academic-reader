@@ -103,18 +103,26 @@ test('equation crops have aligned selectable text, survive zoom and placement, a
   await expect(page.locator('#splitPanel .textLayer')).toHaveText('y = a + b x   (1)');
   expect(await selectText(page, page.locator('#splitPanel .textLayer span').first())).toContain('y = a + b x');
   await page.evaluate(() => window.getSelection().removeAllRanges());
+  await page.locator('#zoom').selectOption('page-actual');
+  await expect(page.locator('.page[data-page-number="2"] .textLayer span').filter({ hasText: 'y = a + b x' })).toBeVisible();
   for (const position of ['right', 'top', 'left', 'bottom']) {
     await page.locator('#splitPosition').selectOption(position);
-    await page.locator('#splitZoom').selectOption('1.5');
+    await page.locator('#splitZoom').selectOption('1');
     await expect(page.locator('#splitPlus')).toBeEnabled(); await readyText(page, '#splitPanel');
     const alignment = await page.locator('#splitPanel').evaluate(pane => {
       const surface = pane.querySelector('.previewSurface').getBoundingClientRect();
       const span = pane.querySelector('.textLayer span').getBoundingClientRect();
-      return { x: (span.left - surface.left) / surface.width, y: (span.top - surface.top) / surface.height };
+      const source = document.querySelector('.page[data-page-number="2"]');
+      const canvas = source.querySelector('canvas').getBoundingClientRect();
+      const original = [...source.querySelectorAll('.textLayer span')].find(node => node.textContent.includes('y = a + b x')).getBoundingClientRect();
+      const scale = window.readerTest.viewer.getPageView(1).viewport.scale;
+      // Compare the same PDF text at the same zoom, allowing a pixel for canvas
+      // rounding and pointer coordinates. Font metrics differ across platforms.
+      return { x: span.left - surface.left - (original.left - canvas.left - 35 * scale),
+        y: span.top - surface.top - (original.top - canvas.top - (800 - 390) * scale) };
     });
-    expect(alignment.x).toBeCloseTo(7 / 265, 2);
-    // PDF.js's Helvetica ascent is .803: baseline365, text top377.848.
-    expect(alignment.y).toBeCloseTo((390 - 377.848) / 45, 2);
+    expect(Math.abs(alignment.x)).toBeLessThan(1);
+    expect(Math.abs(alignment.y)).toBeLessThan(1);
   }
   await page.screenshot({ path: '.orca/pin-region-preview.png' });
   await page.locator('#splitNext').click();
