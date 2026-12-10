@@ -43,7 +43,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   const lifetime = new AbortController();
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime.signal });
 
-  function pane(root, name, includeExcerpt = true) {
+  function pane(root, name) {
     root.hidden = true;
     const header = element('header', 'previewHeader');
     const heading = element('h2', 'previewTitle', name);
@@ -51,25 +51,34 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     viewport.tabIndex = 0; viewport.setAttribute('aria-label', name + ' page');
     const message = element('p', 'previewMessage');
     message.setAttribute('role', 'status');
-    const excerpt = includeExcerpt ? element('p', 'previewText') : null;
-    excerpt?.setAttribute('aria-label', 'Text near the destination');
     header.append(heading); root.replaceChildren(header, message, viewport);
-    if (excerpt) root.append(excerpt);
-    return { root, header, heading, viewport, message, excerpt, token: 0, task: null,
+    return { root, header, heading, viewport, message, token: 0, task: null,
       canvas: null, target: null, scale: 1, zoom: 'page-width', lastWidth: 0, lastHeight: 0, returnFocus: null,
       committedTarget: null, anchor: null, renderFocus: null };
   }
 
   const peekPane = pane(peekRoot, 'Reference preview');
+  peekPane.header.classList.add('peekHeader');
+  peekPane.heading.tabIndex = 0; peekPane.heading.setAttribute('role', 'button');
+  peekPane.heading.setAttribute('aria-label', 'Move reference preview');
+  peekPane.heading.setAttribute('aria-description', 'Drag or use arrow keys to move. Hold Shift for larger steps.');
+  peekPane.heading.title = 'Drag to move; use arrow keys when focused';
   const pageLabel = element('span', 'previewPageLabel'); pageLabel.id = 'peekPageLabel';
   const go = button('peekGo', 'Go to passage');
   const pin = button('peekPin', 'Pin beside text');
   const closePeekButton = button('peekClose', 'Close preview');
   const peekActions = element('div', 'previewActions');
-  peekActions.append(go, pin, closePeekButton);
-  peekPane.header.append(pageLabel, peekActions);
+  peekActions.append(go, pin);
+  const peekTools = element('div', 'peekTools');
+  peekTools.append(peekActions, zoomControls(peekPane, 'peek', 'Reference preview'));
+  peekPane.header.append(pageLabel, closePeekButton, peekTools);
+  const resizeHandle = button('peekResize', '');
+  resizeHandle.setAttribute('aria-label', 'Resize reference preview');
+  resizeHandle.setAttribute('aria-description', 'Drag or use arrow keys to resize. Hold Shift for larger steps.');
+  resizeHandle.title = 'Drag to resize; use arrow keys when focused';
+  peekRoot.append(resizeHandle);
 
-  const splitPane = pane(splitRoot, 'Pinned page', false);
+  const splitPane = pane(splitRoot, 'Pinned page');
   splitPane.header.classList.add('pinnedHeader');
   splitRoot.dataset.position = 'bottom';
   const previous = button('splitPrev', '‹'); previous.setAttribute('aria-label', 'Previous pinned page');
@@ -81,32 +90,100 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   splitActions.append(previous, pageInput, next);
   splitPane.header.append(splitActions);
   const tools = element('div', 'pinnedTools');
-  const zoomControls = element('div', 'previewActions');
-  const minus = button('splitMinus', '−'); minus.setAttribute('aria-label', 'Zoom out pinned page');
-  const plus = button('splitPlus', '+'); plus.setAttribute('aria-label', 'Zoom in pinned page');
-  const zoom = element('select'); zoom.id = 'splitZoom';
-  zoom.setAttribute('aria-label', 'Pinned page zoom'); zoom.title = 'Pinned page zoom';
-  for (const [value, label] of [['page-width', 'Fit width'], ['page-fit', 'Fit page'], ['1', '100%'], ['1.5', '150%'], ['2', '200%'], ['custom', 'Custom']]) {
-    const option = element('option', '', label); option.value = value; option.disabled = value === 'custom'; zoom.append(option);
-  }
-  zoomControls.append(minus, zoom, plus);
   const placement = element('select'); placement.id = 'splitPosition';
   placement.setAttribute('aria-label', 'Pinned page position'); placement.title = 'Pinned page position';
   for (const value of ['right', 'left', 'top', 'bottom']) {
     const option = element('option', '', value[0].toUpperCase() + value.slice(1)); option.value = value; placement.append(option);
   }
   placement.value = splitRoot.dataset.position;
-  tools.append(zoomControls, placement); splitPane.header.append(tools, closeSplitButton);
+  tools.append(zoomControls(splitPane, 'split', 'Pinned page'), placement); splitPane.header.append(tools, closeSplitButton);
+
+  function zoomControls(state, prefix, label) {
+    const group = element('div', 'previewZoom');
+    const minus = button(prefix + 'Minus', '−'), plus = button(prefix + 'Plus', '+');
+    for (const [node, action] of [[minus, 'out'], [plus, 'in']]) {
+      node.title = 'Zoom ' + action + ' ' + label.toLowerCase(); node.setAttribute('aria-label', node.title);
+    }
+    const select = element('select'); select.id = prefix + 'Zoom';
+    select.setAttribute('aria-label', label + ' zoom'); select.title = label + ' zoom';
+    for (const [value, text] of [['page-width', 'Fit width'], ['page-fit', 'Fit page'], ['1', '100%'], ['1.5', '150%'], ['2', '200%'], ['custom', 'Custom']]) {
+      const option = element('option', '', text); option.value = value; option.disabled = value === 'custom'; select.append(option);
+    }
+    listen(select, 'change', () => changeZoom(state, select.value.startsWith('page-') ? select.value : Number(select.value)));
+    listen(minus, 'click', () => changeZoom(state, state.scale / CSS_UNITS / 1.2));
+    listen(plus, 'click', () => changeZoom(state, state.scale / CSS_UNITS * 1.2));
+    state.zoomControls = { select, minus, plus };
+    group.append(minus, select, plus); return group;
+  }
+
+  const popupContainer = peekRoot.parentElement;
+  let gesture = null;
+  function popupBox() {
+    const box = peekRoot.getBoundingClientRect(), parent = popupContainer.getBoundingClientRect();
+    return { x: box.left - parent.left, y: box.top - parent.top, width: box.width, height: box.height };
+  }
+  function placePopup(box) {
+    const inset = Math.min(8, popupContainer.clientWidth / 4, popupContainer.clientHeight / 4);
+    const maxWidth = Math.max(1, popupContainer.clientWidth - inset * 2);
+    const maxHeight = Math.max(1, popupContainer.clientHeight - inset * 2);
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+    const width = clamp(box.width, Math.min(280, maxWidth), maxWidth);
+    const height = clamp(box.height, Math.min(180, maxHeight), maxHeight);
+    const x = clamp(box.x, inset, popupContainer.clientWidth - inset - width);
+    const y = clamp(box.y, inset, popupContainer.clientHeight - inset - height);
+    Object.assign(peekRoot.style, { left: x + 'px', top: y + 'px', right: 'auto', width: width + 'px', height: height + 'px' });
+  }
+  function constrainPopup() {
+    if (peekRoot.hidden) return;
+    const box = popupBox();
+    if (box.x < 8 || box.y < 8 || box.x + box.width > popupContainer.clientWidth - 8 || box.y + box.height > popupContainer.clientHeight - 8) placePopup(box);
+  }
+  function endGesture() {
+    if (!gesture) return;
+    const { node, pointerId } = gesture; gesture = null;
+    peekRoot.classList.remove('isMoving', 'isResizing');
+    if (node.hasPointerCapture(pointerId)) node.releasePointerCapture(pointerId);
+  }
+  function startGesture(event, mode, node) {
+    if (event.button !== 0 || !event.isPrimary || peekRoot.hidden) return;
+    if (mode === 'move' && event.target.closest('button, input, select, a')) return;
+    event.preventDefault(); endGesture();
+    gesture = { mode, node, pointerId: event.pointerId, x: event.clientX, y: event.clientY, box: popupBox() };
+    node.setPointerCapture(event.pointerId);
+    (mode === 'move' ? peekPane.heading : resizeHandle).focus({ preventScroll: true });
+    peekRoot.classList.add(mode === 'move' ? 'isMoving' : 'isResizing');
+  }
+  listen(peekPane.header, 'pointerdown', event => startGesture(event, 'move', peekPane.header));
+  listen(resizeHandle, 'pointerdown', event => startGesture(event, 'resize', resizeHandle));
+  listen(window, 'pointermove', event => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    const { mode, box } = gesture, dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+    placePopup(mode === 'move' ? { ...box, x: box.x + dx, y: box.y + dy } : { ...box, width: box.width + dx, height: box.height + dy });
+  });
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    listen(window, name, event => { if (gesture?.pointerId === event.pointerId) endGesture(); });
+  }
+  listen(window, 'blur', endGesture);
+  for (const [node, mode] of [[peekPane.heading, 'move'], [resizeHandle, 'resize']]) {
+    listen(node, 'keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      const step = event.shiftKey ? 40 : 10, box = popupBox();
+      const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
+      const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0;
+      placePopup(mode === 'move' ? { ...box, x: box.x + dx, y: box.y + dy } : { ...box, width: box.width + dx, height: box.height + dy });
+    });
+  }
 
   function cancel(state) {
     ++state.token;
     state.task?.cancel(); state.task = null;
     if (state.canvas) { state.canvas.width = 0; state.canvas.height = 0; state.canvas = null; }
     state.viewport.replaceChildren();
-    if (state.excerpt) state.excerpt.textContent = '';
   }
 
   function hide(state, restoreFocus = true) {
+    if (state === peekPane) endGesture();
     const returnFocus = state.returnFocus;
     const hadFocus = state.root.contains(document.activeElement);
     state.root.hidden = true; state.target = null; state.returnFocus = null;
@@ -116,14 +193,15 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   }
 
   function controls(state, enabled) {
+    const { select, minus, plus } = state.zoomControls;
+    select.disabled = !enabled;
+    minus.disabled = !enabled || state.scale / CSS_UNITS <= .2;
+    plus.disabled = !enabled || state.scale / CSS_UNITS >= 5;
     if (state === peekPane) { go.disabled = !enabled; pin.disabled = !enabled; }
     else {
       pageInput.disabled = !enabled;
       previous.disabled = !enabled || state.target?.pageNumber <= 1;
       next.disabled = !enabled || state.target?.pageNumber >= (doc?.numPages ?? 0);
-      zoom.disabled = !enabled;
-      minus.disabled = !enabled || state.scale / CSS_UNITS <= .2;
-      plus.disabled = !enabled || state.scale / CSS_UNITS >= 5;
       placement.disabled = !doc;
     }
   }
@@ -132,6 +210,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     if (state.root.contains(document.activeElement)) state.renderFocus = document.activeElement;
     if (state.root.hidden) state.returnFocus = document.activeElement;
     state.root.hidden = false;
+    if (state === peekPane) constrainPopup();
     state.message.textContent = 'Opening preview…';
     controls(state, false);
   }
@@ -170,8 +249,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       const height = Math.max(100, state.viewport.clientHeight + state.message.offsetHeight);
       const fitWidth = (available - 16) / base.width;
       let scale = fitWidth;
-      if (state === peekPane) scale = Math.min(2, scale);
-      else if (state.zoom === 'page-fit') scale = Math.min(scale, (height - 16) / base.height);
+      if (state.zoom === 'page-fit') scale = Math.min(scale, (height - 16) / base.height);
       else if (typeof state.zoom === 'number') scale = state.zoom * CSS_UNITS;
       scale = Math.max(.1, scale);
       const viewport = page.getViewport({ scale });
@@ -194,9 +272,10 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       if (state === peekPane) pageLabel.textContent = 'Page ' + target.pageNumber + ' of ' + snapshot.numPages;
       else {
         pageInput.max = String(snapshot.numPages); pageInput.value = String(target.pageNumber);
-        zoom.value = [...zoom.options].some(option => option.value === String(state.zoom)) ? String(state.zoom) : 'custom';
-        zoom.querySelector('[value=custom]').textContent = Math.round(scale / CSS_UNITS * 100) + '%';
       }
+      const { select } = state.zoomControls;
+      select.value = [...select.options].some(option => option.value === String(state.zoom)) ? String(state.zoom) : 'custom';
+      select.querySelector('[value=custom]').textContent = Math.round(scale / CSS_UNITS * 100) + '%';
       controls(state, true);
       const [left, top] = viewport.convertToViewportPoint(target.left ?? page.view[0], target.top ?? page.view[3]);
       state.viewport.scrollTop = Math.max(0, anchor ? anchor.top * scale : top - 24);
@@ -204,26 +283,9 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       state.committedTarget = target;
       state.anchor = { top: state.viewport.scrollTop / scale, left: state.viewport.scrollLeft / scale };
       if (state.renderFocus?.isConnected && document.activeElement === document.body) {
-        (state.renderFocus.disabled ? pageInput : state.renderFocus).focus({ preventScroll: true });
+        (state.renderFocus.disabled ? state === peekPane ? select : pageInput : state.renderFocus).focus({ preventScroll: true });
       }
       state.renderFocus = null;
-      // An accessible/selectable excerpt complements the raster preview. Text
-      // failures do not discard a successfully rendered scanned/image page.
-      if (state.excerpt) void page.getTextContent().then(content => {
-        if (!live()) return;
-        const items = content.items.filter(item => typeof item.str === 'string' && item.str.trim());
-        if (!items.length) { state.excerpt.textContent = 'This page has no embedded text.'; return; }
-        let first = 0;
-        if (target.top !== null) {
-          let distance = Infinity;
-          items.forEach((item, index) => {
-            const delta = Math.abs((item.transform?.[5] ?? 0) - target.top);
-            if (delta < distance) { distance = delta; first = index; }
-          });
-        }
-        state.excerpt.textContent = items.slice(Math.max(0, first - 1), first + 12)
-          .map(item => item.str).join(' ').slice(0, 1600);
-      }).catch(() => { if (live()) state.excerpt.textContent = 'Text preview is unavailable for this page.'; });
       return true;
     } catch (error) {
       if (!live() || error.name === 'RenderingCancelledException') return false;
@@ -288,15 +350,12 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   listen(pageInput, 'keydown', event => {
     if (event.key === 'Enter') { event.preventDefault(); void pinCurrent(pageInput.value); }
   });
-  function changeZoom(value) {
-    if (splitPane.root.hidden || !splitPane.target) return;
+  function changeZoom(state, value) {
+    if (state.root.hidden || !state.target) return;
     if (typeof value === 'number' && !Number.isFinite(value)) return;
-    splitPane.zoom = typeof value === 'number' ? Math.min(5, Math.max(.2, value)) : value;
-    void render(splitPane, splitPane.target, true);
+    state.zoom = typeof value === 'number' ? Math.min(5, Math.max(.2, value)) : value;
+    void render(state, state.target, true);
   }
-  listen(zoom, 'change', () => changeZoom(zoom.value.startsWith('page-') ? zoom.value : Number(zoom.value)));
-  listen(minus, 'click', () => changeZoom(splitPane.scale / CSS_UNITS / 1.2));
-  listen(plus, 'click', () => changeZoom(splitPane.scale / CSS_UNITS * 1.2));
   listen(placement, 'change', () => { splitRoot.dataset.position = placement.value; });
   for (const state of [peekPane, splitPane]) {
     listen(state.viewport, 'scroll', () => {
@@ -311,9 +370,10 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
 
   const observer = new ResizeObserver(entries => {
     for (const entry of entries) {
+      if (entry.target === popupContainer) { constrainPopup(); continue; }
       const state = entry.target === peekPane.viewport ? peekPane : splitPane;
       const widthChanged = Math.abs(state.viewport.clientWidth - state.lastWidth) > 2;
-      const heightChanged = state === splitPane && state.zoom === 'page-fit' &&
+      const heightChanged = state.zoom === 'page-fit' &&
         Math.abs(state.viewport.clientHeight + state.message.offsetHeight - state.lastHeight) > 2;
       if (!state.root.hidden && state.target && (widthChanged || heightChanged)) {
         void render(state, state.target, true);
@@ -321,6 +381,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     }
   });
   observer.observe(peekPane.viewport); observer.observe(splitPane.viewport);
+  if (popupContainer) observer.observe(popupContainer);
   controls(peekPane, false); controls(splitPane, false);
 
   return {

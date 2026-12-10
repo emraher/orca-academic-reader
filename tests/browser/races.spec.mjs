@@ -160,6 +160,39 @@ test('pinned page controls keep keyboard focus through repaint and Escape restor
   expect(errors).toEqual([]);
 });
 
+test('closing during popup drag and a pending zoom releases capture and rejects late painting', async ({ page }) => {
+  const errors = await openReader(page, true);
+  await page.locator('.page[data-page-number="1"] .annotationLayer a').first().evaluate(element => element.click());
+  await expect(page.locator('#peekZoom')).toBeEnabled();
+  await page.evaluate(() => {
+    const doc = window.readerRaceTest.doc, original = doc.getPage;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    window.popupGate = { entered: false, release, restore() { doc.getPage = original; } };
+    doc.getPage = async function (...args) { window.popupGate.entered = true; await gate; return original.apply(this, args); };
+  });
+  try {
+    await page.locator('#peekZoom').selectOption('1.5');
+    await expect.poll(() => page.evaluate(() => window.popupGate.entered)).toBe(true);
+    const header = await page.getByRole('button', { name: 'Move reference preview', exact: true }).boundingBox();
+    await page.mouse.move(header.x + 10, header.y + 5); await page.mouse.down();
+    await page.mouse.move(header.x - 80, header.y + 25);
+    await expect(page.locator('#peekPanel')).toHaveClass('isMoving');
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await expect(page.locator('#peekPanel')).toBeHidden();
+    const style = await page.locator('#peekPanel').getAttribute('style');
+    await page.mouse.move(200, 300); await page.mouse.up();
+    await page.evaluate(async () => { window.popupGate.release(); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+    await expect(page.locator('#peekPanel')).not.toHaveClass('isMoving');
+    await expect(page.locator('#peekPanel')).toHaveAttribute('style', style);
+    await expect(page.locator('#peekPanel canvas')).toHaveCount(0);
+    await expect.poll(() => page.workers().length).toBe(0);
+  } finally {
+    await page.mouse.up(); await page.evaluate(() => { window.popupGate.release(); window.popupGate.restore(); });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('a phrase spanning PDF lines has readable excerpt spacing and exact selected highlights', async ({ page }) => {
   const errors = await openReader(page);
   await showFind(page); await page.locator('#query').fill('repeats. Testing'); await page.locator('#query').press('Enter');

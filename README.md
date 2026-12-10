@@ -50,6 +50,11 @@ Click an internal citation or footnote link to open a **Reference preview**
 without leaving your passage. Choose **Go to passage** to follow it, then use
 **Back** to return. Choose **Pin beside text** to keep it open while reading.
 
+Drag the popup header to move it, or drag its bottom-right corner to resize it.
+Its **Fit width**, **Fit page**, percentage and **−** / **+** controls zoom the
+preview independently. The move and resize handles also accept arrow keys;
+hold **Shift** for larger steps. The popup stays inside the reader's bounds.
+
 Previews work with links embedded in the PDF. Plain-text citations without a
 link are not resolved automatically.
 

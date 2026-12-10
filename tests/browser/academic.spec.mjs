@@ -44,7 +44,7 @@ test('citation/footnote peeks preserve reading position, navigate, and fail hone
   await link(page, 0);
   await expect(page.locator('#peekPanel')).toBeVisible();
   await expect(page.locator('#peekPageLabel')).toHaveText('Page 4 of 4');
-  await expect(page.locator('#peekPanel .previewText')).toContainText('Example author');
+  await expect(page.locator('#peekPanel .previewText')).toHaveCount(0);
   await expect(page.locator('#page')).toHaveValue('1');
   expect(await page.locator('#viewerContainer').evaluate(element => element.scrollTop)).toBe(before);
   expect(page.workers()).toHaveLength(1);
@@ -53,8 +53,8 @@ test('citation/footnote peeks preserve reading position, navigate, and fail hone
   const footnoteLink = page.locator('.page[data-page-number="1"] .annotationLayer a').nth(1);
   await footnoteLink.focus(); await footnoteLink.press('Enter');
   await expect(page.locator('#peekPageLabel')).toHaveText('Page 1 of 4');
-  await expect(page.locator('#peekPanel .previewText')).toContainText('Footnote 1');
-  await expect.poll(() => page.locator('#peekPanel .previewViewport').evaluate(element => element.scrollTop)).toBeGreaterThan(100);
+  await expect(page.locator('#peekPanel .previewText')).toHaveCount(0);
+  await expect.poll(() => page.locator('#peekPanel .previewViewport').evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   expect(await page.locator('#peekPanel .previewViewport').evaluate(viewport => {
     const canvas = viewport.querySelector('canvas'), box = canvas.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
     const footnoteY = box.top + (800 - 130) * (box.height / 800);
@@ -104,6 +104,80 @@ test('pinned reading remains independent while main pages change and closes clea
   expect(errors).toEqual([]);
 });
 
+test('reference popup moves, resizes and zooms independently without duplicated text', async ({ page }) => {
+  const { errors, external } = await open(page, undefined, false);
+  await page.locator('#zoom').selectOption('page-actual');
+  await link(page, 0);
+  await expect(page.locator('#peekZoom')).toBeEnabled();
+  const popup = page.locator('#peekPanel'), move = page.getByRole('button', { name: 'Move reference preview', exact: true });
+  await expect(popup.locator('.previewText')).toHaveCount(0);
+  const before = await popup.boundingBox(), header = await move.boundingBox();
+  await page.mouse.move(header.x + 20, header.y + header.height / 2); await page.mouse.down();
+  await page.mouse.move(header.x - 230, header.y + header.height / 2 + 100, { steps: 8 }); await page.mouse.up();
+  const moved = await popup.boundingBox();
+  expect(moved.x).toBeLessThan(before.x - 200); expect(moved.y).toBeGreaterThan(before.y + 90);
+  const handle = await page.locator('#peekResize').boundingBox();
+  await page.mouse.move(handle.x + 8, handle.y + 8); await page.mouse.down();
+  await page.mouse.move(handle.x + 128, handle.y + 88, { steps: 8 }); await page.mouse.up();
+  await expect(page.locator('#peekZoom')).toBeEnabled();
+  const resized = await popup.boundingBox();
+  expect(resized.width).toBeGreaterThan(moved.width + 100); expect(resized.height).toBeGreaterThan(moved.height + 60);
+  const canvas = popup.locator('canvas');
+  const width = () => canvas.evaluate(element => element.getBoundingClientRect().width);
+  await expect.poll(width).toBeGreaterThan(450);
+  const fitted = await width();
+  await page.locator('#peekZoom').selectOption('2');
+  await expect(page.locator('#peekPlus')).toBeEnabled();
+  expect(await width()).toBeGreaterThan(fitted * 1.5);
+  expect(await canvas.evaluate(element => element.width * element.height)).toBeLessThanOrEqual(4_000_000);
+  const viewport = popup.locator('.previewViewport');
+  await viewport.evaluate(async element => { element.scrollTop = 180; await new Promise(requestAnimationFrame); });
+  const anchor = await viewport.evaluate(element => element.scrollTop / element.querySelector('canvas').getBoundingClientRect().height);
+  await page.locator('#peekZoom').selectOption('1.5');
+  await expect(page.locator('#peekPlus')).toBeEnabled();
+  expect(await viewport.evaluate(element => element.scrollTop / element.querySelector('canvas').getBoundingClientRect().height)).toBeCloseTo(anchor, 2);
+  await page.locator('#peekPlus').click(); await expect(page.locator('#peekMinus')).toBeEnabled();
+  await expect(page.locator('#peekPlus')).toBeFocused();
+  await page.locator('#peekMinus').click(); await expect(page.locator('#peekPlus')).toBeEnabled();
+  await expect(page.locator('#page')).toHaveValue('1'); await expect(page.locator('#zoom')).toHaveValue('page-actual');
+  await expect(page.locator('#peekPageLabel')).toHaveText('Page 4 of 4');
+  await page.screenshot({ path: '.orca/reference-popup.png' });
+  expect(page.workers()).toHaveLength(1); expect(await page.evaluate(() => window.testHost.edits)).toBe(0);
+  expect(errors).toEqual([]); expect(external).toEqual([]);
+});
+
+test('reference popup supports keyboard adjustment, fit-page and workspace bounds', async ({ page }) => {
+  const { errors } = await open(page, undefined, false);
+  await link(page, 0); await expect(page.locator('#peekZoom')).toBeEnabled();
+  const popup = page.locator('#peekPanel'), move = page.getByRole('button', { name: 'Move reference preview', exact: true });
+  const before = await popup.boundingBox();
+  await move.focus(); await page.keyboard.press('Shift+ArrowLeft'); await page.keyboard.press('ArrowDown');
+  const moved = await popup.boundingBox();
+  expect(moved.x).toBeCloseTo(before.x - 40, 0); expect(moved.y).toBeCloseTo(before.y + 10, 0);
+  await page.locator('#peekResize').focus();
+  await page.keyboard.press('Shift+ArrowRight'); await page.keyboard.press('Shift+ArrowDown');
+  const resized = await popup.boundingBox();
+  expect(resized.width).toBeCloseTo(before.width + 40, 0); expect(resized.height).toBeCloseTo(before.height + 40, 0);
+  const header = await move.boundingBox();
+  await page.mouse.move(header.x + 20, header.y + 5); await page.mouse.down();
+  await page.mouse.move(-500, -500, { steps: 8 }); await page.mouse.up();
+  await page.setViewportSize({ width: 360, height: 400 });
+  await expect.poll(async () => {
+    const box = await popup.boundingBox(), bounds = await page.locator('#readingWorkspace').boundingBox();
+    return box.x >= bounds.x && box.y >= bounds.y && box.x + box.width <= bounds.x + bounds.width && box.y + box.height <= bounds.y + bounds.height;
+  }).toBe(true);
+  await expect(page.locator('#peekZoom')).toBeEnabled();
+  await page.locator('#peekZoom').selectOption('page-fit');
+  await expect(page.locator('#peekZoom')).toBeEnabled();
+  expect(await popup.locator('.previewViewport').evaluate(element => {
+    const canvas = element.querySelector('canvas').getBoundingClientRect();
+    return canvas.width <= element.clientWidth && canvas.height <= element.clientHeight;
+  })).toBe(true);
+  await page.locator('#peekResize').press('Escape');
+  await expect(popup).toBeHidden(); await expect(popup.locator('canvas')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('pinned zoom and all four placements stay independent from the main reader', async ({ page }) => {
   const { errors, external } = await open(page, undefined, false);
   await page.locator('#zoom').selectOption('page-actual');
@@ -150,7 +224,7 @@ test('pinned zoom and all four placements stay independent from the main reader'
     await expect(page.locator('#splitPage')).toHaveValue('2');
     await expect(page.locator('#page')).toHaveValue('3');
     await expect(page.locator('#zoom')).toHaveValue('page-actual');
-    expect(await width()).toBeCloseTo(numericWidth, 0);
+    await expect.poll(width).toBeCloseTo(numericWidth, 0);
   }
   expect(page.workers()).toHaveLength(1);
   expect(await page.evaluate(() => window.testHost.edits)).toBe(0);
