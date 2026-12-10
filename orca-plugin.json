@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "sandboxed-ui",
+  "id": "academic-reader",
+  "name": "Academic Reader",
+  "version": "0.1.0",
+  "description": "Read and navigate academic PDF documents.",
+  "author": {
+    "name": "emraher"
+  },
+  "repository": "https://github.com/emraher/orca-academic-reader",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "academic-pdf",
+        "title": "Academic Reader",
+        "extensions": [
+          ".pdf"
+        ],
+        "entry": "editor/index.html",
+        "priority": "option",
+        "contentKind": "bytes",
+        "frame": "isolated"
+      }
+    ]
+  }
+}

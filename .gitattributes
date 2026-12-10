@@ -1,0 +1,2 @@
+# Keep third-party runtime assets byte-for-byte, including licence whitespace.
+editor/vendor/** linguist-vendored whitespace=-blank-at-eol

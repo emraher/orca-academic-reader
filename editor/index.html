@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Academic Reader</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <link rel="stylesheet" href="./vendor/web/pdf_viewer.css">
+  <link rel="stylesheet" href="./reader.css">
+</head>
+<body>
+  <header class="readerToolbar">
+    <button id="sidebarToggle" class="iconButton" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M9 4v16"/></svg></button>
+    <div class="controlGroup historyControls" aria-label="Reading history">
+      <button id="back" class="iconButton" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h15"/></svg></button>
+      <button id="forward" class="iconButton" aria-label="Forward" title="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5 7 7-7 7M19 12H4"/></svg></button>
+    </div>
+    <span class="toolbarDivider" aria-hidden="true"></span>
+    <div class="controlGroup" aria-label="Page navigation">
+      <button id="prev" class="iconButton" aria-label="Previous page" title="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+      <input id="page" type="number" min="1" value="1" aria-label="Page number"><span id="total">/ —</span>
+      <button id="next" class="iconButton" aria-label="Next page" title="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+    </div>
+    <span class="toolbarDivider" aria-hidden="true"></span>
+    <div class="controlGroup zoomControls" aria-label="Zoom controls">
+      <button id="minus" class="iconButton" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <select id="zoom" aria-label="Zoom"><option value="page-width">Fit width</option><option value="page-fit" selected>Fit page</option><option value="page-actual">100%</option><option value="custom" disabled>Custom</option></select>
+      <button id="plus" class="iconButton" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+    </div>
+    <div class="toolbarActions">
+      <button id="findToggle" class="iconButton" aria-label="Find in document" title="Find in document (Ctrl/⌘ F)" aria-expanded="false" aria-controls="searchForm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button>
+      <button id="pinPage" class="iconButton" aria-label="Split view" title="Pin this page in split view"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M12 4v16M6 8h3M6 11h3"/></svg></button>
+    </div>
+  </header>
+  <form id="searchForm" class="findBar" role="search" hidden>
+    <div class="findRow">
+      <input id="query" type="search" placeholder="Find in document" aria-label="Search PDF" autocomplete="off">
+      <button id="findSubmit" type="submit" hidden>Find</button>
+      <span id="matches" aria-live="polite"></span>
+      <button type="button" id="findPrev" class="iconButton" aria-label="Previous match" title="Previous match"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></button>
+      <button type="button" id="findNext" class="iconButton" aria-label="Next match" title="Next match"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg></button>
+      <button type="button" id="findClose" class="iconButton" aria-label="Close search" title="Close search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <button type="button" id="searchTools" class="textButton">Results &amp; search options</button>
+  </form>
+  <main>
+    <aside id="sidebar" aria-label="Paper navigation" hidden>
+      <nav class="sidebarTabs" aria-label="Navigation views">
+        <button id="outlineTab" class="iconButton" aria-label="Outline" title="Outline" aria-pressed="true" aria-controls="outlinePanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h16"/></svg></button>
+        <button id="thumbTab" class="iconButton" aria-label="Pages" title="Page thumbnails" aria-pressed="false" aria-controls="thumbs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="7" rx="1"/><rect x="5" y="14" width="14" height="7" rx="1"/></svg></button>
+        <button id="objectsTab" class="iconButton" aria-label="Figures &amp; equations" title="Figures, tables &amp; equations" aria-pressed="false" aria-controls="objectsPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 6-5 4 3 4-5 4 4"/></svg></button>
+        <button id="searchTab" class="iconButton" aria-label="Search results" title="Search results" aria-pressed="false" aria-controls="searchPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="m13 13 4 4M4 20h16"/></svg></button>
+        <button id="sidebarClose" class="iconButton" aria-label="Close sidebar" title="Close sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </nav>
+      <section id="outlinePanel" class="sidebarPanel" aria-label="Section outline">
+        <div class="outlineTools">
+          <input id="outlineFilter" type="search" placeholder="Filter sections" aria-label="Filter outline">
+          <button id="expandOutline" class="iconButton" aria-label="Expand all" title="Expand all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 4-4 4 4M8 16l4 4 4-4M5 12h14"/></svg></button>
+          <button id="collapseOutline" class="iconButton" aria-label="Collapse all" title="Collapse all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 4 4 4-4M8 20l4-4 4 4M5 12h14"/></svg></button>
+        </div>
+        <p id="outlineInfo" class="panelHint">Loading outline…</p><button id="inferOutline" class="textButton" hidden>Detect headings</button>
+        <div id="outline"></div>
+      </section>
+      <div id="thumbs" class="sidebarPanel" hidden></div>
+      <section id="objectsPanel" class="sidebarPanel" aria-label="Figures, tables and equations" hidden>
+        <label class="fieldLabel">Show <select id="objectKind"><option value="all">All objects</option><option value="figure">Figures</option><option value="table">Tables</option><option value="equation">Equations</option></select></label>
+        <input id="objectFilter" type="search" placeholder="Filter captions" aria-label="Filter numbered objects">
+        <p id="objectsInfo" class="panelHint">Detected from page text; captions may be missed.</p><div id="objects"></div>
+      </section>
+      <section id="searchPanel" class="sidebarPanel" aria-label="Search results" hidden>
+        <div class="searchOptions">
+          <label><input id="caseSensitive" type="checkbox"> Match case</label><label><input id="wholeWord" type="checkbox"> Whole words</label>
+        </div>
+        <label class="fieldLabel">Search in <select id="searchScope"><option value="all">Entire document</option><option value="section" disabled>Current section pages</option><option value="range">Page range</option></select></label>
+        <div id="searchRangeControls" class="panelActions" hidden>
+          <label>From <input id="rangeStart" type="number" min="1" value="1"></label><label>to <input id="rangeEnd" type="number" min="1" value="1"></label>
+        </div>
+        <p id="searchSummary" class="panelHint" aria-live="polite">Search for a word or phrase above.</p>
+        <div id="searchResults"></div><button id="moreSearch" class="textButton" hidden>Show more results</button>
+      </section>
+      <p id="indexStatus" class="panelHint" role="status" hidden></p>
+    </aside>
+    <div id="readingWorkspace">
+      <section id="reader" aria-label="Document">
+        <div id="viewerContainer" tabindex="0" aria-label="PDF pages"><div id="viewer" class="pdfViewer"></div></div>
+      </section>
+      <section id="splitPanel" aria-label="Pinned reading view" hidden></section>
+      <section id="peekPanel" role="dialog" aria-modal="false" aria-label="Reference preview" hidden></section>
+    </div>
+  </main>
+  <footer id="readerNotice"><span id="status" role="status">Opening PDF…</span><span id="currentSection" class="srOnly" aria-label="Current section"></span><button id="dismissStatus" class="iconButton" aria-label="Dismiss message" title="Dismiss message">×</button></footer>
+  <script type="module" src="./reader.mjs"></script>
+</body>
+</html>

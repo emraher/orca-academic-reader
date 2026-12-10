@@ -1,0 +1,9 @@
+node_modules/
+.orca/
+.DS_Store
+dist/
+test-results/
+playwright-report/
+# Required runtime modules must survive general build-directory ignore rules.
+!editor/vendor/build/
+!editor/vendor/build/*.mjs

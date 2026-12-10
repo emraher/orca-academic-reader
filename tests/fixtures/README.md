@@ -1,0 +1,36 @@
+# Fixture provenance
+
+`pdf.mjs` produces original synthetic PDF bytes under this repository's MIT
+licence. Options produce multiple pages, named destinations, nested outlines,
+URI links, text-free vector pages and a zero-page document. No private files or
+third-party PDF content are used. The equation is ASCII, and the rectangles/table
+lines are vector primitives. This is not a complex typesetting fidelity corpus.
+
+`academic.mjs` produces an original four-page MIT synthetic PDF with nested
+sections, linked citations/footnotes, an unavailable destination, caption-led
+figures/tables, a numbered equation and controlled search text. Options remove
+bookmarks/text or put sections on shared boundary pages. No journal or private
+manuscript content is included.
+
+`encrypted.pdf` was generated from `makePdf({pages:1, outline:false})` using
+qpdf 256-bit encryption (test passwords `reader` / `owner`). It contains only that
+synthetic content and is also MIT. Reproduce, with qpdf installed:
+
+```sh
+node --input-type=module - <<'JS'
+import { writeFileSync } from 'node:fs';
+import { makePdf } from './tests/fixtures/pdf.mjs';
+writeFileSync('/tmp/orca-reader-plain.pdf', makePdf({pages:1, outline:false}));
+JS
+qpdf --encrypt reader owner 256 -- /tmp/orca-reader-plain.pdf tests/fixtures/encrypted.pdf
+```
+
+qpdf randomizes encryption metadata: reproduced bytes will differ. qpdf is only
+needed to regenerate the checked-in fixture, not to build or run tests.
+
+`quarto/desktop.qmd` is an original synthetic manuscript under this repository's
+MIT licence. Quarto 1.10.18 / LuaLaTeX (TinyTeX 2026) produces four pages with
+embedded Latin Modern fonts, mathematical notation, Unicode text, a table,
+vector chart, internal links, bookmarks, four search matches and revision markers.
+It executes no code and includes no private manuscript or journal content.
+Generated PDF/TeX files and desktop evidence stay under ignored `.orca/`.

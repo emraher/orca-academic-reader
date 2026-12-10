@@ -1,0 +1,342 @@
+import { test, expect } from '@playwright/test';
+import { makeAcademicPdf } from '../fixtures/academic.mjs';
+import { makePdf } from '../fixtures/pdf.mjs';
+
+async function showFind(page) {
+  if (await page.locator('#searchForm').isHidden()) await page.locator('#findToggle').click();
+}
+
+async function open(page, options, controls = true) {
+  const bytes = makeAcademicPdf(options), errors = [], external = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => { if (!request.url().startsWith('http://127.0.0.1:4173/')) external.push(request.url()); });
+  await page.addInitScript(data => {
+    let version = 1;
+    const listeners = new Set();
+    window.testHost = { edits: 0, replace(data) {
+      const snapshot = { version: ++version, content: { kind: 'bytes', bytes: new Uint8Array(data).buffer } };
+      for (const listener of listeners) listener(snapshot);
+    } };
+    window.orca = { document: {
+      onDidChange(listener) {
+        listeners.add(listener);
+        queueMicrotask(() => listener({ version, content: { kind: 'bytes', bytes: new Uint8Array(data).buffer } }));
+        return { dispose() { listeners.delete(listener); } };
+      },
+      applyEdit() { window.testHost.edits++; throw Error('PDF writes are forbidden'); },
+    } };
+  }, [...bytes]);
+  await page.goto('/editor/index.html');
+  await expect(page.locator('#status')).toHaveText('Read only · 4 pages');
+  if (controls) await page.locator('#sidebarToggle').click();
+  return { errors, external };
+}
+
+async function link(page, index) {
+  const target = page.locator('.page[data-page-number="1"] .annotationLayer a').nth(index);
+  await expect(target).toBeAttached();
+  await target.evaluate(element => element.click());
+}
+
+test('citation/footnote peeks preserve reading position, navigate, and fail honestly', async ({ page }) => {
+  const { errors, external } = await open(page);
+  const before = await page.locator('#viewerContainer').evaluate(element => element.scrollTop);
+  await link(page, 0);
+  await expect(page.locator('#peekPanel')).toBeVisible();
+  await expect(page.locator('#peekPageLabel')).toHaveText('Page 4 of 4');
+  await expect(page.locator('#peekPanel .previewText')).toContainText('Example author');
+  await expect(page.locator('#page')).toHaveValue('1');
+  expect(await page.locator('#viewerContainer').evaluate(element => element.scrollTop)).toBe(before);
+  expect(page.workers()).toHaveLength(1);
+  await page.locator('#peekClose').click();
+  await expect(page.locator('#peekPanel canvas')).toHaveCount(0);
+  const footnoteLink = page.locator('.page[data-page-number="1"] .annotationLayer a').nth(1);
+  await footnoteLink.focus(); await footnoteLink.press('Enter');
+  await expect(page.locator('#peekPageLabel')).toHaveText('Page 1 of 4');
+  await expect(page.locator('#peekPanel .previewText')).toContainText('Footnote 1');
+  await expect.poll(() => page.locator('#peekPanel .previewViewport').evaluate(element => element.scrollTop)).toBeGreaterThan(100);
+  expect(await page.locator('#peekPanel .previewViewport').evaluate(viewport => {
+    const canvas = viewport.querySelector('canvas'), box = canvas.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
+    const footnoteY = box.top + (800 - 130) * (box.height / 800);
+    return footnoteY >= bounds.top && footnoteY < bounds.bottom;
+  })).toBe(true);
+  await page.locator('#peekClose').press('Escape');
+  await expect(page.locator('#peekPanel')).toBeHidden(); await expect(footnoteLink).toBeFocused();
+  await link(page, 2);
+  await expect(page.locator('#peekPanel .previewMessage')).toContainText('no destination');
+  await expect(page.locator('#readerNotice')).toHaveClass('isQuiet');
+  await expect(page.locator('#peekGo')).toBeDisabled();
+  await page.locator('#peekClose').click();
+  await link(page, 0);
+  await expect(page.locator('#peekGo')).toBeEnabled();
+  await page.locator('#peekGo').click();
+  await expect(page.locator('#page')).toHaveValue('4');
+  await page.locator('#back').click();
+  await expect(page.locator('#page')).toHaveValue('1');
+  expect(errors).toEqual([]); expect(external).toEqual([]);
+});
+
+test('pinned reading remains independent while main pages change and closes cleanly', async ({ page }) => {
+  const { errors } = await open(page);
+  await link(page, 0);
+  await expect(page.locator('#peekPin')).toBeEnabled();
+  await page.locator('#peekPin').click();
+  await expect(page.locator('#peekPanel')).toBeHidden();
+  await expect(page.locator('#splitPanel')).toBeVisible();
+  await expect(page.locator('#splitPage')).toHaveValue('4');
+  await expect(page.locator('#splitPanel canvas')).toBeVisible();
+  await page.locator('#page').fill('2'); await page.locator('#page').press('Enter');
+  await expect(page.locator('#page')).toHaveValue('2');
+  await expect(page.locator('#splitPage')).toHaveValue('4');
+  await expect(page.locator('#splitPanel .previewText')).toContainText('Example author');
+  await page.screenshot({ path: '.orca/academic-navigation.png' });
+  await page.locator('#splitPrev').click();
+  await expect(page.locator('#splitPage')).toHaveValue('3');
+  await expect(page.locator('#page')).toHaveValue('2');
+  const dimensions = await page.locator('#splitPanel canvas').evaluate(canvas => [canvas.width, canvas.height]);
+  expect(dimensions[0] * dimensions[1]).toBeLessThanOrEqual(4_000_000);
+  expect(page.workers()).toHaveLength(1);
+  await page.locator('#splitClose').click();
+  await expect(page.locator('#splitPanel canvas')).toHaveCount(0);
+  await page.locator('#pinPage').click();
+  await expect(page.locator('#splitPage')).toHaveValue('2');
+  expect(errors).toEqual([]);
+});
+
+test('numbered-object index finds captions/equations and its filter jumps with history', async ({ page }) => {
+  const { errors } = await open(page);
+  await page.locator('#objectsTab').click();
+  await expect(page.locator('#objects .navEntry')).toHaveCount(3);
+  await expect(page.locator('#objectsInfo')).toContainText('inferred');
+  await page.locator('#objectKind').selectOption('equation');
+  await expect(page.locator('#objects .navEntry')).toHaveCount(1);
+  await expect(page.locator('#objects')).toContainText('y = a + b x');
+  await page.locator('#objects .navEntry').click();
+  await expect(page.locator('#page')).toHaveValue('2');
+  await page.locator('#back').click(); await expect(page.locator('#page')).toHaveValue('1');
+  await page.locator('#objectKind').selectOption('all');
+  await page.locator('#objectFilter').fill('Main estimates');
+  await expect(page.locator('#objects .navEntry')).toHaveCount(1);
+  await page.locator('#objects .navEntry').click(); await expect(page.locator('#page')).toHaveValue('3');
+  expect(errors).toEqual([]);
+});
+
+test('outline collapses, searches ancestors and tracks current sections', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('button', { name: '2.1 Identification', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse 2 Methods', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Expand 2 Methods', exact: true })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Collapse 2 Methods', exact: true })).toBeFocused();
+  await page.locator('#collapseOutline').click();
+  await expect(page.getByRole('button', { name: '2.1 Identification', exact: true })).toBeHidden();
+  await page.locator('#outlineFilter').fill('Identification');
+  await expect(page.getByRole('button', { name: '2 Methods', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '2.1 Identification', exact: true }).click();
+  await expect(page.locator('#page')).toHaveValue('2');
+  await expect(page.locator('#currentSection')).toHaveText('2.1 Identification');
+  await expect(page.getByRole('button', { name: '2.1 Identification', exact: true })).toHaveAttribute('aria-current', 'location');
+  await page.locator('#outlineFilter').fill(''); await page.locator('#expandOutline').click();
+  await expect(page.getByRole('button', { name: 'References', exact: true })).toBeVisible();
+});
+
+test('heading inference is opt-in and image-only pages report honest empty states', async ({ page }) => {
+  const { errors } = await open(page, { outline: false });
+  await expect(page.locator('#outline')).toContainText('no embedded bookmarks');
+  await page.locator('#inferOutline').click();
+  await expect(page.locator('#outlineInfo')).toContainText('Inferred headings');
+  await page.getByRole('button', { name: '2 Methods', exact: true }).click();
+  await expect(page.locator('#page')).toHaveValue('2');
+  await page.evaluate(bytes => window.testHost.replace(bytes), [...makeAcademicPdf({ outline: false, text: false })]);
+  await expect(page.locator('#outline')).toContainText('no embedded bookmarks');
+  await page.locator('#inferOutline').click();
+  await expect(page.locator('#outlineInfo')).toContainText('No headings detected');
+  await page.locator('#objectsTab').click();
+  await expect(page.locator('#objects')).toContainText('No numbered captions or equations detected');
+  expect(errors).toEqual([]);
+});
+
+test('same-page scrolling updates the active section and shared boundary pages remain searchable', async ({ page }) => {
+  const { errors } = await open(page, { sharedBoundary: true });
+  await page.getByRole('button', { name: '2 Methods', exact: true }).click();
+  await page.locator('#plus').click();
+  await expect(page.locator('#currentSection')).toHaveText('2 Methods');
+  await page.locator('.page[data-page-number="2"] .textLayer').waitFor();
+  await page.locator('#viewerContainer').evaluate(async element => {
+    // Let PDF.js finish the zoom's queued anchor restoration before scrolling.
+    await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+    element.scrollTop += 330;
+  });
+  await expect(page.locator('#currentSection')).toHaveText('2.1 Identification');
+  await page.getByRole('button', { name: '2 Methods', exact: true }).click();
+  await showFind(page); await page.locator('#searchTools').click(); await page.locator('#searchScope').selectOption('section');
+  await showFind(page); await page.locator('#query').fill('continuationmarker'); await page.locator('#query').press('Enter');
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(1);
+  await expect(page.locator('#searchSummary')).toHaveText('1 match · pages 2–3');
+  await page.locator('#searchResults .searchResult').click();
+  await expect(page.locator('#currentSection')).toHaveText('2.1 Identification');
+  expect(errors).toEqual([]);
+});
+
+test('scoped searches stay scoped across replacements and hide stale rows during new searches', async ({ page }) => {
+  const { errors } = await open(page);
+  await showFind(page); await page.locator('#query').fill('evidence'); await page.locator('#query').press('Enter');
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(10);
+  await page.locator('#searchScope').selectOption('range');
+  await page.locator('#rangeStart').fill('2'); await page.locator('#rangeStart').press('Tab');
+  await page.locator('#rangeEnd').fill('2'); await page.locator('#rangeEnd').press('Tab');
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(2);
+  for (let revision = 2; revision <= 3; revision++) {
+    await page.evaluate(bytes => window.testHost.replace(bytes), [...makeAcademicPdf({ label: 'Scope revision ' + revision })]);
+    await expect(page.locator('#searchResults .searchResult')).toHaveCount(2);
+    await expect(page.locator('#searchSummary')).toHaveText('2 matches · pages 2–2');
+    await expect(page.locator('#searchResults .entryMeta').first()).toContainText('Page 2');
+    await expect(page.locator('.page[data-page-number="1"] .highlight')).toHaveCount(0);
+  }
+  // Warm text cache, then observe every animation frame through PDF.js's debounce.
+  const stale = await page.evaluate(async () => {
+    const query = document.getElementById('query'); query.value = 'instrument'; query.dispatchEvent(new Event('input'));
+    document.getElementById('searchForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    let stale = false; const until = performance.now() + 180;
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame);
+      stale ||= [...document.querySelectorAll('#searchResults mark')].some(mark => mark.textContent.toLowerCase() !== 'instrument');
+    }
+    return stale;
+  });
+  expect(stale).toBe(false);
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(1);
+  await expect(page.locator('#searchResults mark')).toHaveText('instrument');
+  await page.locator('#rangeStart').fill('4'); await page.locator('#rangeStart').press('Tab');
+  await expect(page.locator('#rangeStart')).toHaveValue('4');
+  await page.locator('#rangeEnd').fill('4'); await page.locator('#rangeEnd').press('Tab');
+  await showFind(page); await page.locator('#query').fill('evidence'); await page.locator('#query').press('Enter');
+  await expect(page.locator('#searchSummary')).toHaveText('2 matches · pages 4–4');
+  await expect(page.locator('#searchResults .entryMeta').first()).toContainText('Page 4');
+  expect(errors).toEqual([]);
+});
+
+test('a delayed new preview survives resizing without reviving its previous destination', async ({ page }) => {
+  const { errors } = await open(page);
+  const outcome = await page.evaluate(async () => {
+    const { createPreviews } = await import('/editor/previews.mjs');
+    const peek = document.createElement('section'), split = document.createElement('section');
+    peek.style.cssText = 'position:fixed;top:100px;left:100px;width:400px;height:500px;display:flex;flex-direction:column;z-index:99';
+    document.body.append(peek, split);
+    let resolve;
+    const delayed = new Promise(done => { resolve = done; });
+    const fakePage = { view: [0, 0, 400, 800], getViewport({ scale }) { return { width: 400 * scale, height: 800 * scale, convertToViewportPoint: (x, y) => [x * scale, (800 - y) * scale] }; },
+      render({ canvasContext }) { canvasContext.fillRect(0, 0, 30, 30); return { promise: Promise.resolve(), cancel() {} }; }, getTextContent: async () => ({ items: [] }) };
+    const previews = createPreviews({ peekRoot: peek, splitRoot: split });
+    try {
+      previews.setDocument({ numPages: 2, getPage: async () => fakePage, getDestination: name => name === 'first' ? Promise.resolve([0, { name: 'Fit' }]) : delayed });
+      await previews.peek('first');
+      const second = previews.peek('second'); peek.style.width = '330px';
+      await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+      resolve([1, { name: 'Fit' }]);
+      const success = await second;
+      return { success, label: peek.querySelector('#peekPageLabel').textContent };
+    } finally { previews.dispose(); peek.remove(); split.remove(); }
+  });
+  expect(outcome).toEqual({ success: true, label: 'Page 2 of 2' });
+  expect(errors).toEqual([]);
+});
+
+test('contextual results select exact highlights and preserve next/previous, word/case and scope', async ({ page }) => {
+  const { errors } = await open(page);
+  await showFind(page); await page.locator('#query').fill('evidence'); await page.locator('#query').press('Enter');
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(10);
+  await expect(page.locator('#searchResults mark').first()).toHaveText('Evidence');
+  await page.locator('[data-result="2:1"]').click();
+  await expect(page.locator('#matches')).toHaveText('8 / 10');
+  await expect(page.locator('.page[data-page-number="3"] .highlight.selected')).toContainText('Evidence');
+  await page.locator('#findNext').click(); await expect(page.locator('#matches')).toHaveText('9 / 10');
+  await page.locator('#findPrev').click(); await expect(page.locator('#matches')).toHaveText('8 / 10');
+  await page.locator('#caseSensitive').check();
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(6);
+  await page.locator('#wholeWord').check();
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(5);
+  await page.locator('#caseSensitive').uncheck(); await page.locator('#wholeWord').uncheck();
+  await page.locator('#searchScope').selectOption('range');
+  await page.locator('#rangeStart').fill('2'); await page.locator('#rangeStart').press('Tab');
+  await page.locator('#rangeEnd').fill('2'); await page.locator('#rangeEnd').press('Tab');
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(2);
+  await expect(page.locator('#searchSummary')).toHaveText('2 matches · pages 2–2');
+  await expect(page.locator('#searchResults .entryMeta').first()).toContainText('Page 2');
+  await page.locator('#searchScope').selectOption('all');
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(10);
+  await page.locator('#outlineTab').click(); await page.getByRole('button', { name: '2 Methods', exact: true }).click();
+  await page.locator('#searchTab').click(); await page.locator('#searchScope').selectOption('section');
+  await expect(page.locator('#searchResults .searchResult')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('replacement cancels analysis/previews and releases all companion canvases', async ({ page }) => {
+  const { errors, external } = await open(page);
+  await link(page, 0); await expect(page.locator('#peekPin')).toBeEnabled(); await page.locator('#peekPin').click();
+  await expect(page.locator('#splitPage')).toHaveValue('4');
+  await link(page, 1); await expect(page.locator('#peekPageLabel')).toContainText('Page 1');
+  await page.locator('#objectsTab').click();
+  await page.evaluate(bytes => window.testHost.replace(bytes), [...makePdf({ pages: 1, label: 'Replacement paper', outline: false })]);
+  await expect(page.locator('#status')).toHaveText('Read only · 1 pages');
+  await expect(page.locator('#peekPanel')).toBeHidden(); await expect(page.locator('#splitPanel')).toBeHidden();
+  await expect(page.locator('#peekPanel canvas, #splitPanel canvas')).toHaveCount(0);
+  await expect(page.locator('#objects')).toContainText('No numbered captions');
+  await expect.poll(() => page.workers().length).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect.poll(() => page.workers().length).toBe(0);
+  expect(await page.evaluate(() => window.testHost.edits)).toBe(0);
+  expect(errors).toEqual([]); expect(external).toEqual([]);
+});
+
+test('narrow split view stacks within the reader without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 850 });
+  const { errors } = await open(page);
+  await page.locator('#pinPage').click();
+  await expect(page.locator('#splitPanel canvas')).toBeVisible();
+  const reader = await page.locator('#reader').boundingBox(), split = await page.locator('#splitPanel').boundingBox();
+  expect(split.y).toBeGreaterThanOrEqual(reader.y + reader.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(760);
+  expect(errors).toEqual([]);
+});
+
+test('minimal reader opens with a single toolbar and reveals find/sidebar on demand', async ({ page }) => {
+  const { errors } = await open(page, undefined, false);
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('#searchForm')).toBeHidden();
+  await expect(page.locator('#zoom')).toHaveValue('page-fit');
+  await expect(page.locator('#readerNotice')).toHaveClass('isQuiet');
+  expect((await page.locator('.readerToolbar').boundingBox()).height).toBe(44);
+  await page.screenshot({ path: '.orca/minimal-reader.png' });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => page.locator('.page canvas').first().evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    return pixels.some((value, index) => index % 4 !== 3 && value < 150);
+  })).toBe(true);
+  await page.screenshot({ path: '.orca/minimal-reader-dark.png' });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.locator('#findToggle').click();
+  await expect(page.locator('#query')).toBeFocused();
+  await page.locator('#query').fill('evidence');
+  await expect(page.locator('#matches')).toContainText('/ 10');
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await page.locator('#query').press('Escape');
+  await expect(page.locator('#searchForm')).toBeHidden();
+  await expect(page.locator('#viewerContainer')).toBeFocused();
+  await page.keyboard.press('Control+f');
+  await expect(page.locator('#searchForm')).toBeVisible();
+  await page.locator('#findNext').focus(); await page.keyboard.press('Escape');
+  await expect(page.locator('#searchForm')).toBeHidden();
+  await page.keyboard.press('Control+f');
+  await showFind(page); await page.locator('#searchTools').click();
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await expect(page.locator('#searchPanel')).toBeVisible();
+  await page.locator('#sidebarClose').click();
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('#sidebarToggle')).toBeFocused();
+  await page.locator('#sidebarToggle').click();
+  await page.locator('#objectsTab').click();
+  await expect(page.locator('#objects .navEntry')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
