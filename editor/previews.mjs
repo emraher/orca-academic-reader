@@ -1,6 +1,7 @@
 // Companion views share the active PDFDocumentProxy, never another loading task.
 // Keep their render tasks/canvases independent from PDFViewer and its page cache.
 const MAX_PIXELS = 4_000_000;
+const CSS_UNITS = 96 / 72;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -42,7 +43,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   const lifetime = new AbortController();
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime.signal });
 
-  function pane(root, name) {
+  function pane(root, name, includeExcerpt = true) {
     root.hidden = true;
     const header = element('header', 'previewHeader');
     const heading = element('h2', 'previewTitle', name);
@@ -50,11 +51,12 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     viewport.tabIndex = 0; viewport.setAttribute('aria-label', name + ' page');
     const message = element('p', 'previewMessage');
     message.setAttribute('role', 'status');
-    const excerpt = element('p', 'previewText');
-    excerpt.setAttribute('aria-label', 'Text near the destination');
-    header.append(heading); root.replaceChildren(header, message, viewport, excerpt);
+    const excerpt = includeExcerpt ? element('p', 'previewText') : null;
+    excerpt?.setAttribute('aria-label', 'Text near the destination');
+    header.append(heading); root.replaceChildren(header, message, viewport);
+    if (excerpt) root.append(excerpt);
     return { root, header, heading, viewport, message, excerpt, token: 0, task: null,
-      canvas: null, target: null, scale: 1, lastWidth: 0, returnFocus: null,
+      canvas: null, target: null, scale: 1, zoom: 'page-width', lastWidth: 0, lastHeight: 0, returnFocus: null,
       committedTarget: null, anchor: null, renderFocus: null };
   }
 
@@ -67,22 +69,40 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   peekActions.append(go, pin, closePeekButton);
   peekPane.header.append(pageLabel, peekActions);
 
-  const splitPane = pane(splitRoot, 'Pinned page');
+  const splitPane = pane(splitRoot, 'Pinned page', false);
+  splitPane.header.classList.add('pinnedHeader');
+  splitRoot.dataset.position = 'right';
   const previous = button('splitPrev', '‹'); previous.setAttribute('aria-label', 'Previous pinned page');
   const next = button('splitNext', '›'); next.setAttribute('aria-label', 'Next pinned page');
   const pageInput = element('input'); pageInput.id = 'splitPage'; pageInput.type = 'number';
   pageInput.min = '1'; pageInput.value = '1'; pageInput.setAttribute('aria-label', 'Pinned page');
   const closeSplitButton = button('splitClose', 'Close split view');
   const splitActions = element('div', 'previewActions');
-  splitActions.append(previous, pageInput, next, closeSplitButton);
+  splitActions.append(previous, pageInput, next);
   splitPane.header.append(splitActions);
+  const tools = element('div', 'pinnedTools');
+  const zoomControls = element('div', 'previewActions');
+  const minus = button('splitMinus', '−'); minus.setAttribute('aria-label', 'Zoom out pinned page');
+  const plus = button('splitPlus', '+'); plus.setAttribute('aria-label', 'Zoom in pinned page');
+  const zoom = element('select'); zoom.id = 'splitZoom';
+  zoom.setAttribute('aria-label', 'Pinned page zoom'); zoom.title = 'Pinned page zoom';
+  for (const [value, label] of [['page-width', 'Fit width'], ['page-fit', 'Fit page'], ['1', '100%'], ['1.5', '150%'], ['2', '200%'], ['custom', 'Custom']]) {
+    const option = element('option', '', label); option.value = value; option.disabled = value === 'custom'; zoom.append(option);
+  }
+  zoomControls.append(minus, zoom, plus);
+  const placement = element('select'); placement.id = 'splitPosition';
+  placement.setAttribute('aria-label', 'Pinned page position'); placement.title = 'Pinned page position';
+  for (const value of ['right', 'left', 'top', 'bottom']) {
+    const option = element('option', '', value[0].toUpperCase() + value.slice(1)); option.value = value; placement.append(option);
+  }
+  tools.append(zoomControls, placement); splitPane.header.append(tools, closeSplitButton);
 
   function cancel(state) {
     ++state.token;
     state.task?.cancel(); state.task = null;
     if (state.canvas) { state.canvas.width = 0; state.canvas.height = 0; state.canvas = null; }
     state.viewport.replaceChildren();
-    state.excerpt.textContent = '';
+    if (state.excerpt) state.excerpt.textContent = '';
   }
 
   function hide(state, restoreFocus = true) {
@@ -100,6 +120,10 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       pageInput.disabled = !enabled;
       previous.disabled = !enabled || state.target?.pageNumber <= 1;
       next.disabled = !enabled || state.target?.pageNumber >= (doc?.numPages ?? 0);
+      zoom.disabled = !enabled;
+      minus.disabled = !enabled || state.scale / CSS_UNITS <= .2;
+      plus.disabled = !enabled || state.scale / CSS_UNITS >= 5;
+      placement.disabled = !doc;
     }
   }
 
@@ -132,6 +156,9 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       token === state.token && !state.root.hidden;
     state.target = target;
     state.lastWidth = state.viewport.clientWidth;
+    // The loading notice temporarily occupies viewport height. Include it so
+    // fit-page uses the final reading area and does not trigger a resize loop.
+    state.lastHeight = state.viewport.clientHeight + state.message.offsetHeight;
     state.message.textContent = 'Opening preview…';
     controls(state, false);
     try {
@@ -139,7 +166,13 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       if (!live()) return false;
       const base = page.getViewport({ scale: 1 });
       const available = Math.max(100, state.viewport.clientWidth || state.root.clientWidth || 360);
-      const scale = Math.min(2, Math.max(0.1, (available - 16) / base.width));
+      const height = Math.max(100, state.viewport.clientHeight + state.message.offsetHeight);
+      const fitWidth = (available - 16) / base.width;
+      let scale = fitWidth;
+      if (state === peekPane) scale = Math.min(2, scale);
+      else if (state.zoom === 'page-fit') scale = Math.min(scale, (height - 16) / base.height);
+      else if (typeof state.zoom === 'number') scale = state.zoom * CSS_UNITS;
+      scale = Math.max(.1, scale);
       const viewport = page.getViewport({ scale });
       const ratio = Math.min(2, window.devicePixelRatio || 1,
         8192 / Math.max(1, viewport.width), 8192 / Math.max(1, viewport.height),
@@ -158,7 +191,11 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       state.task = null;
       state.message.textContent = '';
       if (state === peekPane) pageLabel.textContent = 'Page ' + target.pageNumber + ' of ' + snapshot.numPages;
-      else { pageInput.max = String(snapshot.numPages); pageInput.value = String(target.pageNumber); }
+      else {
+        pageInput.max = String(snapshot.numPages); pageInput.value = String(target.pageNumber);
+        zoom.value = [...zoom.options].some(option => option.value === String(state.zoom)) ? String(state.zoom) : 'custom';
+        zoom.querySelector('[value=custom]').textContent = Math.round(scale / CSS_UNITS * 100) + '%';
+      }
       controls(state, true);
       const [left, top] = viewport.convertToViewportPoint(target.left ?? page.view[0], target.top ?? page.view[3]);
       state.viewport.scrollTop = Math.max(0, anchor ? anchor.top * scale : top - 24);
@@ -171,7 +208,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       state.renderFocus = null;
       // An accessible/selectable excerpt complements the raster preview. Text
       // failures do not discard a successfully rendered scanned/image page.
-      void page.getTextContent().then(content => {
+      if (state.excerpt) void page.getTextContent().then(content => {
         if (!live()) return;
         const items = content.items.filter(item => typeof item.str === 'string' && item.str.trim());
         if (!items.length) { state.excerpt.textContent = 'This page has no embedded text.'; return; }
@@ -250,6 +287,16 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   listen(pageInput, 'keydown', event => {
     if (event.key === 'Enter') { event.preventDefault(); void pinCurrent(pageInput.value); }
   });
+  function changeZoom(value) {
+    if (splitPane.root.hidden || !splitPane.target) return;
+    if (typeof value === 'number' && !Number.isFinite(value)) return;
+    splitPane.zoom = typeof value === 'number' ? Math.min(5, Math.max(.2, value)) : value;
+    void render(splitPane, splitPane.target, true);
+  }
+  listen(zoom, 'change', () => changeZoom(zoom.value.startsWith('page-') ? zoom.value : Number(zoom.value)));
+  listen(minus, 'click', () => changeZoom(splitPane.scale / CSS_UNITS / 1.2));
+  listen(plus, 'click', () => changeZoom(splitPane.scale / CSS_UNITS * 1.2));
+  listen(placement, 'change', () => { splitRoot.dataset.position = placement.value; });
   for (const state of [peekPane, splitPane]) {
     listen(state.viewport, 'scroll', () => {
       if (state.canvas && !state.task && state.committedTarget === state.target) {
@@ -264,7 +311,10 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   const observer = new ResizeObserver(entries => {
     for (const entry of entries) {
       const state = entry.target === peekPane.viewport ? peekPane : splitPane;
-      if (!state.root.hidden && state.target && Math.abs(state.viewport.clientWidth - state.lastWidth) > 2) {
+      const widthChanged = Math.abs(state.viewport.clientWidth - state.lastWidth) > 2;
+      const heightChanged = state === splitPane && state.zoom === 'page-fit' &&
+        Math.abs(state.viewport.clientHeight + state.message.offsetHeight - state.lastHeight) > 2;
+      if (!state.root.hidden && state.target && (widthChanged || heightChanged)) {
         void render(state, state.target, true);
       }
     }

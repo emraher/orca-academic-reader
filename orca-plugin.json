@@ -4,7 +4,7 @@
   "execution": "sandboxed-ui",
   "id": "academic-reader",
   "name": "Academic Reader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read and navigate academic PDF documents.",
   "author": {
     "name": "emraher"

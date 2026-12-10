@@ -56,9 +56,11 @@ link are not resolved automatically.
 ### Read two places at once
 
 Click **Split view** at the right of the toolbar to pin the current page. The
-pinned pane has its own page controls: changing it leaves the main document in
-place. Close it with its **×** button. In narrow windows, the pinned pane appears
-below the main document.
+pinned pane has its own page and zoom controls: changing them leaves the main
+document in place. Use its placement menu to pin it **Left**, **Right**, **Top**
+or **Bottom**. Choose **Fit width**, **Fit page**, a zoom percentage or **−** / **+**
+independently of the main reader. Close it with its **×** button. In narrow
+windows, left/right placements stack above/below the document.
 
 ### Outlines, figures and equations
 

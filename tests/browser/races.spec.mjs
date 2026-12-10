@@ -121,7 +121,8 @@ test('resizing during first paint and repeated repaint retains destination and s
 
       await previews.pinCurrent(1);
       const viewport = split.querySelector('.previewViewport');
-      viewport.scrollTop = 200; await frames();
+      // Keep the anchor away from the bottom clamp when the pane gets narrower.
+      viewport.scrollTop = 120; await frames();
       const before = viewport.scrollTop / (viewport.querySelector('canvas').getBoundingClientRect().height / 800);
       gate = new Promise(resolve => { releasePage = resolve; });
       pageEntered = new Promise(resolve => { entered = resolve; });

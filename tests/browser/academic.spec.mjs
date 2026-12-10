@@ -88,7 +88,7 @@ test('pinned reading remains independent while main pages change and closes clea
   await page.locator('#page').fill('2'); await page.locator('#page').press('Enter');
   await expect(page.locator('#page')).toHaveValue('2');
   await expect(page.locator('#splitPage')).toHaveValue('4');
-  await expect(page.locator('#splitPanel .previewText')).toContainText('Example author');
+  await expect(page.locator('#splitPanel .previewText')).toHaveCount(0);
   await page.screenshot({ path: '.orca/academic-navigation.png' });
   await page.locator('#splitPrev').click();
   await expect(page.locator('#splitPage')).toHaveValue('3');
@@ -100,6 +100,81 @@ test('pinned reading remains independent while main pages change and closes clea
   await expect(page.locator('#splitPanel canvas')).toHaveCount(0);
   await page.locator('#pinPage').click();
   await expect(page.locator('#splitPage')).toHaveValue('2');
+  expect(errors).toEqual([]);
+});
+
+test('pinned zoom and all four placements stay independent from the main reader', async ({ page }) => {
+  const { errors, external } = await open(page, undefined, false);
+  await page.locator('#zoom').selectOption('page-actual');
+  await page.locator('#page').fill('2'); await page.locator('#page').press('Enter');
+  await page.locator('#pinPage').click();
+  await expect(page.locator('#splitZoom')).toBeEnabled();
+  await expect(page.locator('#splitPanel .previewText')).toHaveCount(0);
+  const pinnedCanvas = page.locator('#splitPanel canvas');
+  const width = () => pinnedCanvas.evaluate(canvas => canvas.getBoundingClientRect().width);
+  const fittedWidth = await width();
+  await page.locator('#splitZoom').selectOption('2');
+  await expect(page.locator('#splitPlus')).toBeEnabled();
+  expect(await width()).toBeGreaterThan(fittedWidth * 1.5);
+  expect(await pinnedCanvas.evaluate(canvas => canvas.width * canvas.height)).toBeLessThanOrEqual(4_000_000);
+  const viewport = page.locator('#splitPanel .previewViewport');
+  await viewport.evaluate(async element => { element.scrollTop = 180; await new Promise(requestAnimationFrame); });
+  const anchor = await viewport.evaluate(element => element.scrollTop / element.querySelector('canvas').getBoundingClientRect().height);
+  await page.locator('#splitZoom').selectOption('1.5');
+  await expect(page.locator('#splitPlus')).toBeEnabled();
+  expect(await viewport.evaluate(element => element.scrollTop / element.querySelector('canvas').getBoundingClientRect().height)).toBeCloseTo(anchor, 2);
+  const numericWidth = await width();
+  await page.locator('#splitPlus').click();
+  await expect(page.locator('#splitMinus')).toBeEnabled();
+  await expect(page.locator('#splitPlus')).toBeFocused();
+  expect(await width()).toBeGreaterThan(numericWidth);
+  await page.locator('#splitMinus').click();
+  await expect(page.locator('#splitPlus')).toBeEnabled();
+  expect(await width()).toBeCloseTo(numericWidth, 0);
+  await page.locator('#page').fill('3'); await page.locator('#page').press('Enter');
+  for (const position of ['left', 'top', 'bottom', 'right']) {
+    await page.locator('#splitPosition').selectOption(position);
+    await expect(page.locator('#splitPlus')).toBeEnabled();
+    const main = await page.locator('#reader').boundingBox(), pinned = await page.locator('#splitPanel').boundingBox();
+    if (position === 'left') expect(pinned.x + pinned.width).toBeLessThanOrEqual(main.x + 1);
+    if (position === 'right') expect(pinned.x).toBeGreaterThanOrEqual(main.x + main.width - 1);
+    if (position === 'top') expect(pinned.y + pinned.height).toBeLessThanOrEqual(main.y + 1);
+    if (position === 'bottom') expect(pinned.y).toBeGreaterThanOrEqual(main.y + main.height - 1);
+    await expect(page.locator('#splitPage')).toHaveValue('2');
+    await expect(page.locator('#page')).toHaveValue('3');
+    await expect(page.locator('#zoom')).toHaveValue('page-actual');
+    expect(await width()).toBeCloseTo(numericWidth, 0);
+  }
+  expect(page.workers()).toHaveLength(1);
+  expect(await page.evaluate(() => window.testHost.edits)).toBe(0);
+  expect(errors).toEqual([]); expect(external).toEqual([]);
+});
+
+test('pinned fit-page follows height changes and narrow placement remains usable', async ({ page }) => {
+  const { errors } = await open(page, undefined, false);
+  await page.locator('#pinPage').click();
+  await expect(page.locator('#splitZoom')).toBeEnabled();
+  await page.locator('#splitPosition').selectOption('top');
+  await expect(page.locator('#splitZoom')).toBeEnabled();
+  await page.locator('#splitZoom').selectOption('page-fit');
+  await expect(page.locator('#splitZoom')).toBeEnabled();
+  const canvas = page.locator('#splitPanel canvas'), viewport = page.locator('#splitPanel .previewViewport');
+  await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(await viewport.evaluate(element => element.clientHeight));
+  const before = (await canvas.boundingBox()).height;
+  await page.setViewportSize({ width: 1200, height: 650 });
+  await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(before - 20);
+  await expect(page.locator('#splitZoom')).toBeEnabled();
+  await page.screenshot({ path: '.orca/pinned-top.png' });
+  await page.setViewportSize({ width: 760, height: 850 });
+  for (const position of ['left', 'right', 'top', 'bottom']) {
+    await page.locator('#splitPosition').selectOption(position);
+    await expect(page.locator('#splitZoom')).toBeEnabled();
+    const main = await page.locator('#reader').boundingBox(), pinned = await page.locator('#splitPanel').boundingBox();
+    if (['left', 'top'].includes(position)) expect(pinned.y + pinned.height).toBeLessThanOrEqual(main.y + 1);
+    else expect(pinned.y).toBeGreaterThanOrEqual(main.y + main.height - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(760);
+  }
+  await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(await viewport.evaluate(element => element.clientHeight));
   expect(errors).toEqual([]);
 });
 
