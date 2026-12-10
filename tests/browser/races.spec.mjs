@@ -193,6 +193,36 @@ test('closing during popup drag and a pending zoom releases capture and rejects 
   expect(errors).toEqual([]);
 });
 
+test('closing during divider drag cancels capture and pending pinned rendering', async ({ page }) => {
+  const errors = await openReader(page, true);
+  await page.locator('#pinPage').click(); await expect(page.locator('#splitZoom')).toBeEnabled();
+  await page.locator('#splitZoom').selectOption('page-fit'); await expect(page.locator('#splitZoom')).toBeEnabled();
+  await page.evaluate(() => {
+    const doc = window.readerRaceTest.doc, original = doc.getPage;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    window.dividerGate = { entered: false, release, restore() { doc.getPage = original; } };
+    doc.getPage = async function (...args) { window.dividerGate.entered = true; await gate; return original.apply(this, args); };
+  });
+  try {
+    const grip = await page.getByRole('separator', { name: 'Resize pinned pane' }).boundingBox();
+    const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 60);
+    await expect.poll(() => page.evaluate(() => window.dividerGate.entered)).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const style = await page.locator('#splitPanel').getAttribute('style');
+    await page.mouse.move(x, y - 120); await page.mouse.up();
+    await page.evaluate(async () => { window.dividerGate.release(); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+    await expect(page.locator('#splitPanel')).toBeHidden(); await expect(page.locator('#splitPanel canvas')).toHaveCount(0);
+    await expect(page.locator('#splitPanel')).toHaveAttribute('style', style);
+    await expect(page.locator('#readingWorkspace')).not.toHaveAttribute('data-split-resizing');
+    await expect.poll(() => page.workers().length).toBe(0);
+  } finally {
+    await page.mouse.up(); await page.evaluate(() => { window.dividerGate.release(); window.dividerGate.restore(); });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('a phrase spanning PDF lines has readable excerpt spacing and exact selected highlights', async ({ page }) => {
   const errors = await openReader(page);
   await showFind(page); await page.locator('#query').fill('repeats. Testing'); await page.locator('#query').press('Enter');

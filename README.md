@@ -68,6 +68,9 @@ or **Bottom**. Choose **Fit width**, **Fit page**, a zoom percentage or **−** 
 independently of the main reader. Close it with its **×** button. In narrow
 windows, left/right placements stack above/below the document.
 
+Drag the divider between the two views to resize the pinned pane. When the
+divider is focused, arrow keys resize it too; hold **Shift** for larger steps.
+
 ### Outlines, figures and equations
 
 The outline uses the PDF's embedded bookmarks and marks the section you are

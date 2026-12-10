@@ -1,5 +1,7 @@
 // Companion views share the active PDFDocumentProxy, never another loading task.
 // Keep their render tasks/canvases independent from PDFViewer and its page cache.
+import { createSplitDivider } from './split-resize.mjs';
+
 const MAX_PIXELS = 4_000_000;
 const CSS_UNITS = 96 / 72;
 
@@ -97,6 +99,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   }
   placement.value = splitRoot.dataset.position;
   tools.append(zoomControls(splitPane, 'split', 'Pinned page'), placement); splitPane.header.append(tools, closeSplitButton);
+  const splitter = createSplitDivider(splitRoot, { signal: lifetime.signal });
 
   function zoomControls(state, prefix, label) {
     const group = element('div', 'previewZoom');
@@ -187,6 +190,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     const returnFocus = state.returnFocus;
     const hadFocus = state.root.contains(document.activeElement);
     state.root.hidden = true; state.target = null; state.returnFocus = null;
+    if (state === splitPane) splitter.sync();
     state.committedTarget = null; state.anchor = null; state.renderFocus = null;
     cancel(state); state.message.textContent = '';
     if (restoreFocus && hadFocus && returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
@@ -211,6 +215,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     if (state.root.hidden) state.returnFocus = document.activeElement;
     state.root.hidden = false;
     if (state === peekPane) constrainPopup();
+    else splitter.sync();
     state.message.textContent = 'Opening preview…';
     controls(state, false);
   }
@@ -246,12 +251,13 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       if (!live()) return false;
       const base = page.getViewport({ scale: 1 });
       const available = Math.max(100, state.viewport.clientWidth || state.root.clientWidth || 360);
-      const height = Math.max(100, state.viewport.clientHeight + state.message.offsetHeight);
+      const height = Math.max(1, state.viewport.clientHeight + state.message.offsetHeight);
       const fitWidth = (available - 16) / base.width;
       let scale = fitWidth;
       if (state.zoom === 'page-fit') scale = Math.min(scale, (height - 16) / base.height);
       else if (typeof state.zoom === 'number') scale = state.zoom * CSS_UNITS;
-      scale = Math.max(.1, scale);
+      // Fit-page may need a small scale after the divider shortens the viewport.
+      scale = Math.max(.01, scale);
       const viewport = page.getViewport({ scale });
       const ratio = Math.min(2, window.devicePixelRatio || 1,
         8192 / Math.max(1, viewport.width), 8192 / Math.max(1, viewport.height),
@@ -356,7 +362,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     state.zoom = typeof value === 'number' ? Math.min(5, Math.max(.2, value)) : value;
     void render(state, state.target, true);
   }
-  listen(placement, 'change', () => { splitRoot.dataset.position = placement.value; });
+  listen(placement, 'change', () => { splitRoot.dataset.position = placement.value; splitter.sync(); });
   for (const state of [peekPane, splitPane]) {
     listen(state.viewport, 'scroll', () => {
       if (state.canvas && !state.task && state.committedTarget === state.target) {

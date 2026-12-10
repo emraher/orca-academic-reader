@@ -22,7 +22,7 @@ Individual commands are `npm run build`, `npm run validate`, `npm test` and
 
 ## Current coverage (2026-12-10)
 
-**32 Node tests and 34 browser tests** pass locally on macOS 15.7.3 / Apple
+**32 Node tests and 37 browser tests** pass locally on macOS 15.7.3 / Apple
 Silicon, Node 26.12.1, Chrome 157.0.8103.52 and Playwright 1.65.2.
 
 Node tests cover byte validation, replacement cancellation/failure recovery,
@@ -47,6 +47,8 @@ against synthetic fixtures and the documented Orca binary API mock. They cover:
 - Preview lookup/render resize races, keyboard focus/Escape and editable ranges.
 - Draggable/resizable reference popups with independent zoom, keyboard handles,
   workspace bounds, no duplicate text, and cleanup during a drag/pending paint.
+- Divider dragging in all four placements, keyboard resizing, size limits,
+  narrow stacking and cancellation during a pending pinned render.
 - Independent pinned zoom with bounded canvases, all four pane placements,
   height-aware page fit, narrow stacking and no duplicated pinned-text excerpt.
 - The minimal default UI: one 44-pixel toolbar, whole-page fit, hidden sidebar

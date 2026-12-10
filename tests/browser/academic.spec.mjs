@@ -259,6 +259,63 @@ test('pinned fit-page follows height changes and narrow placement remains usable
   expect(errors).toEqual([]);
 });
 
+test('divider dragging resizes all four pinned placements without changing pages or zoom', async ({ page }) => {
+  const { errors, external } = await open(page, undefined, false);
+  await page.locator('#zoom').selectOption('page-actual');
+  await page.locator('#page').fill('2'); await page.locator('#page').press('Enter');
+  await page.locator('#pinPage').click(); await expect(page.locator('#splitZoom')).toBeEnabled();
+  await page.locator('#splitZoom').selectOption('1.5'); await expect(page.locator('#splitPlus')).toBeEnabled();
+  await page.locator('#page').fill('3'); await page.locator('#page').press('Enter');
+  const divider = page.getByRole('separator', { name: 'Resize pinned pane' });
+  for (const position of ['bottom', 'top', 'left', 'right']) {
+    await page.locator('#splitPosition').selectOption(position);
+    const vertical = ['left', 'right'].includes(position);
+    await expect(divider).toHaveAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
+    const before = await page.locator('#splitPanel').boundingBox(), grip = await divider.boundingBox();
+    const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+    const delta = ['left', 'top'].includes(position) ? 70 : -70;
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + (vertical ? delta : 0), y + (vertical ? 0 : delta), { steps: 8 }); await page.mouse.up();
+    await expect.poll(async () => {
+      const box = await page.locator('#splitPanel').boundingBox(); return vertical ? box.width : box.height;
+    }).toBeGreaterThan((vertical ? before.width : before.height) + 50);
+    await expect(page.locator('#readingWorkspace')).not.toHaveAttribute('data-split-resizing');
+    await expect(page.locator('#splitPage')).toHaveValue('2'); await expect(page.locator('#page')).toHaveValue('3');
+    await expect(page.locator('#splitZoom')).toHaveValue('1.5'); await expect(page.locator('#zoom')).toHaveValue('page-actual');
+    await expect(page.locator('#splitPlus')).toBeEnabled();
+  }
+  await page.screenshot({ path: '.orca/pinned-divider.png' });
+  expect(page.workers()).toHaveLength(1); expect(await page.evaluate(() => window.testHost.edits)).toBe(0);
+  expect(errors).toEqual([]); expect(external).toEqual([]);
+});
+
+test('divider keyboard resizing stays bounded and adapts to stacked side panes', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 850 });
+  const { errors } = await open(page, undefined, false);
+  await page.locator('#pinPage').click(); await expect(page.locator('#splitZoom')).toBeEnabled();
+  await page.locator('#splitPosition').selectOption('left');
+  const divider = page.getByRole('separator', { name: 'Resize pinned pane' });
+  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
+  const before = await page.locator('#splitPanel').boundingBox();
+  await divider.focus(); await page.keyboard.press('Shift+ArrowDown');
+  await expect.poll(async () => (await page.locator('#splitPanel').boundingBox()).height).toBeGreaterThan(before.height + 35);
+  await divider.press('End');
+  expect((await page.locator('#reader').boundingBox()).height).toBeGreaterThanOrEqual(150);
+  expect(Number(await divider.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(Number(await divider.getAttribute('aria-valuemax')));
+  await page.setViewportSize({ width: 360, height: 560 });
+  await divider.press('Home');
+  await expect(page.locator('#splitZoom')).toBeEnabled(); await page.locator('#splitZoom').selectOption('page-fit');
+  await expect(page.locator('#splitZoom')).toBeEnabled();
+  expect(await page.locator('#splitPanel .previewViewport').evaluate(element => {
+    const canvas = element.querySelector('canvas').getBoundingClientRect(); return canvas.height <= element.clientHeight;
+  })).toBe(true);
+  const workspace = await page.locator('#readingWorkspace').boundingBox(), pinned = await page.locator('#splitPanel').boundingBox();
+  expect(pinned.height).toBeGreaterThanOrEqual(130); expect(pinned.y + pinned.height).toBeLessThanOrEqual(workspace.y + workspace.height + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.screenshot({ path: '.orca/pinned-divider-narrow.png' });
+  expect(errors).toEqual([]);
+});
+
 test('numbered-object index finds captions/equations and its filter jumps with history', async ({ page }) => {
   const { errors } = await open(page);
   await page.locator('#objectsTab').click();
