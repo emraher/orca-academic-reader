@@ -4,6 +4,8 @@ import { subscribeToDocument } from './host.mjs';
 import { DocumentLoader } from './lifecycle.mjs';
 import { createThumbnails } from './thumbnails.mjs';
 import { createPreviews } from './previews.mjs';
+import { createPanning } from './pan.mjs';
+import { createRegionSelection } from './region-select.mjs';
 import { createNavigation } from './navigation.mjs';
 import { createFindController } from './search.mjs';
 
@@ -33,8 +35,14 @@ const viewer = new PDFViewer({
   imageResourcesPath: asset('web/images/'), abortSignal: lifetime.signal,
 });
 link.setViewer(viewer);
-const previews = createPreviews({ peekRoot: $('peekPanel'), splitRoot: $('splitPanel'),
+const previews = createPreviews({ peekRoot: $('peekPanel'), splitRoot: $('splitPanel'), TextLayer: pdfjs.TextLayer,
   onNavigate: dest => navigateDestination(dest).catch(error => status(error.message)) });
+const panning = createPanning($('readingWorkspace'), { toggle: $('handTool') });
+const regions = createRegionSelection({ root: $('readingWorkspace'), container: $('viewerContainer'),
+  getPageView: index => ready ? viewer.getPageView(index ?? viewer.currentPageNumber - 1) : null,
+  onPin: target => previews.pinRegion(target) });
+bus.on('scalechanging', () => regions.cancel(), { signal: lifetime.signal });
+bus.on('rotationchanging', () => regions.cancel(), { signal: lifetime.signal });
 const navigation = createNavigation({ onJump: jumpTo, onDestination: navigateDestination, onSearch: () => search(),
   onResult: (page, match) => {
     if (!ready) return;
@@ -95,7 +103,7 @@ function refresh() {
   $('forward').disabled = !ready || !history.forwardStack.length;
   $('prev').disabled = !ready || page <= 1;
   $('next').disabled = !ready || page >= (current?.numPages ?? 1);
-  for (const id of ['page', 'minus', 'plus', 'zoom', 'query', 'findPrev', 'findNext', 'pinPage']) $(id).disabled = !ready;
+  for (const id of ['page', 'minus', 'plus', 'zoom', 'query', 'findPrev', 'findNext', 'pinPage', 'handTool']) $(id).disabled = !ready;
   $('searchForm').querySelector('[type=submit]').disabled = !ready;
   $('zoom').value = ['page-width', 'page-fit', 'page-actual'].includes(viewer.currentScaleValue) ? viewer.currentScaleValue : 'custom';
   $('zoom').querySelector('[value=custom]').textContent = Math.round((viewer.currentScale || 1) * 100) + '%';
@@ -224,6 +232,7 @@ document.addEventListener('keydown', e => {
   }
 }, { signal: lifetime.signal });
 function commitDocument(doc) {
+  regions.cancel(); panning.cancel();
   const target = ready ? position() : (pendingPosition ?? { page: 1, scale: 'page-fit' });
   pendingPosition = target;
   const token = ++generation;
@@ -266,7 +275,7 @@ function dispose() {
   clearTimeout(searchTimer);
   ++generation; ready = false;
   documentEvents?.abort(); thumbs?.dispose(); thumbs = null;
-  previews.dispose(); navigation.dispose();
+  regions.dispose(); panning.dispose(); previews.dispose(); navigation.dispose();
   resize.disconnect();
   viewer.setDocument(null); link.setDocument(null); current = null;
   lifetime.abort();

@@ -40,7 +40,7 @@ export async function resolvePreviewDestination(doc, destination) {
   return { pageNumber: index + 1, left, top, destination };
 }
 
-export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onError = () => {} }) {
+export function createPreviews({ peekRoot, splitRoot, TextLayer, onNavigate = () => {}, onError = () => {} }) {
   let doc = null, epoch = 0, disposed = false;
   const lifetime = new AbortController();
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime.signal });
@@ -55,7 +55,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     message.setAttribute('role', 'status');
     header.append(heading); root.replaceChildren(header, message, viewport);
     return { root, header, heading, viewport, message, token: 0, task: null,
-      canvas: null, target: null, scale: 1, zoom: 'page-width', lastWidth: 0, lastHeight: 0, returnFocus: null,
+      canvas: null, textLayer: null, target: null, scale: 1, zoom: 'page-width', lastWidth: 0, lastHeight: 0, returnFocus: null,
       committedTarget: null, anchor: null, renderFocus: null };
   }
 
@@ -92,13 +92,14 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   splitActions.append(previous, pageInput, next);
   splitPane.header.append(splitActions);
   const tools = element('div', 'pinnedTools');
+  const fullPage = button('splitFullPage', 'Show full page'); fullPage.hidden = true;
   const placement = element('select'); placement.id = 'splitPosition';
   placement.setAttribute('aria-label', 'Pinned page position'); placement.title = 'Pinned page position';
   for (const value of ['right', 'left', 'top', 'bottom']) {
     const option = element('option', '', value[0].toUpperCase() + value.slice(1)); option.value = value; placement.append(option);
   }
   placement.value = splitRoot.dataset.position;
-  tools.append(zoomControls(splitPane, 'split', 'Pinned page'), placement); splitPane.header.append(tools, closeSplitButton);
+  tools.append(zoomControls(splitPane, 'split', 'Pinned page'), fullPage, placement); splitPane.header.append(tools, closeSplitButton);
   const splitter = createSplitDivider(splitRoot, { signal: lifetime.signal });
 
   function zoomControls(state, prefix, label) {
@@ -181,6 +182,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   function cancel(state) {
     ++state.token;
     state.task?.cancel(); state.task = null;
+    state.textLayer?.cancel(); state.textLayer = null;
     if (state.canvas) { state.canvas.width = 0; state.canvas.height = 0; state.canvas = null; }
     state.viewport.replaceChildren();
   }
@@ -206,6 +208,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       pageInput.disabled = !enabled;
       previous.disabled = !enabled || state.target?.pageNumber <= 1;
       next.disabled = !enabled || state.target?.pageNumber >= (doc?.numPages ?? 0);
+      fullPage.disabled = !enabled;
       placement.disabled = !doc;
     }
   }
@@ -249,7 +252,20 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     try {
       const page = await snapshot.getPage(target.pageNumber);
       if (!live()) return false;
-      const base = page.getViewport({ scale: 1 });
+      const rotation = target.rotation ?? page.rotate;
+      // Normalize once in PDF space, including non-zero CropBoxes.
+      let region = null;
+      if (target.rect) {
+        region = target.rect.map((value, i) => Math.max(page.view[i % 2], Math.min(page.view[i % 2 + 2], value)));
+        if (region[2] <= region[0] || region[3] <= region[1]) throw new Error('The selected region is outside this page.');
+      }
+      function crop(view) {
+        if (!region) return { x: 0, y: 0, width: view.width, height: view.height };
+        const [x1, y1] = view.convertToViewportPoint(region[0], region[1]);
+        const [x2, y2] = view.convertToViewportPoint(region[2], region[3]);
+        return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+      }
+      const base = crop(page.getViewport({ scale: 1, rotation }));
       const available = Math.max(100, state.viewport.clientWidth || state.root.clientWidth || 360);
       const height = Math.max(1, state.viewport.clientHeight + state.message.offsetHeight);
       const fitWidth = (available - 16) / base.width;
@@ -258,19 +274,23 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       else if (typeof state.zoom === 'number') scale = state.zoom * CSS_UNITS;
       // Fit-page may need a small scale after the divider shortens the viewport.
       scale = Math.max(.01, scale);
-      const viewport = page.getViewport({ scale });
+      const viewport = page.getViewport({ scale, rotation }), bounds = crop(viewport);
       const ratio = Math.min(2, window.devicePixelRatio || 1,
-        8192 / Math.max(1, viewport.width), 8192 / Math.max(1, viewport.height),
-        Math.sqrt(MAX_PIXELS / Math.max(1, viewport.width * viewport.height)));
+        8192 / Math.max(1, bounds.width), 8192 / Math.max(1, bounds.height),
+        Math.sqrt(MAX_PIXELS / Math.max(1, bounds.width * bounds.height)));
+      const surface = element('div', 'previewSurface');
+      surface.style.width = bounds.width + 'px'; surface.style.height = bounds.height + 'px';
+      surface.style.setProperty('--total-scale-factor', viewport.scale * viewport.userUnit);
+      surface.style.setProperty('--scale-round-x', '1px'); surface.style.setProperty('--scale-round-y', '1px');
       const canvas = element('canvas', 'previewCanvas');
-      canvas.width = Math.max(1, Math.floor(viewport.width * ratio));
-      canvas.height = Math.max(1, Math.floor(viewport.height * ratio));
-      canvas.style.width = viewport.width + 'px'; canvas.style.height = viewport.height + 'px';
-      canvas.setAttribute('aria-label', 'Page ' + target.pageNumber);
+      canvas.width = Math.max(1, Math.floor(bounds.width * ratio));
+      canvas.height = Math.max(1, Math.floor(bounds.height * ratio));
+      canvas.style.width = bounds.width + 'px'; canvas.style.height = bounds.height + 'px';
+      canvas.setAttribute('aria-label', (region ? 'Region of page ' : 'Page ') + target.pageNumber);
       state.canvas = canvas; state.scale = scale;
-      state.viewport.replaceChildren(canvas);
+      surface.append(canvas); state.viewport.replaceChildren(surface);
       state.task = page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport,
-        transform: ratio === 1 ? null : [ratio, 0, 0, ratio, 0, 0] });
+        transform: [ratio, 0, 0, ratio, -bounds.x * ratio, -bounds.y * ratio] });
       await state.task.promise;
       if (!live()) return false;
       state.task = null;
@@ -278,25 +298,59 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
       if (state === peekPane) pageLabel.textContent = 'Page ' + target.pageNumber + ' of ' + snapshot.numPages;
       else {
         pageInput.max = String(snapshot.numPages); pageInput.value = String(target.pageNumber);
+        splitPane.heading.textContent = region ? 'Pinned region' : 'Pinned page';
+        fullPage.hidden = !region;
       }
       const { select } = state.zoomControls;
       select.value = [...select.options].some(option => option.value === String(state.zoom)) ? String(state.zoom) : 'custom';
       select.querySelector('[value=custom]').textContent = Math.round(scale / CSS_UNITS * 100) + '%';
       controls(state, true);
       const [left, top] = viewport.convertToViewportPoint(target.left ?? page.view[0], target.top ?? page.view[3]);
-      state.viewport.scrollTop = Math.max(0, anchor ? anchor.top * scale : top - 24);
-      state.viewport.scrollLeft = Math.max(0, anchor ? anchor.left * scale : left - 16);
+      state.viewport.scrollTop = Math.max(0, anchor ? anchor.top * scale : region ? 0 : top - 24);
+      state.viewport.scrollLeft = Math.max(0, anchor ? anchor.left * scale : region ? 0 : left - 16);
       state.committedTarget = target;
       state.anchor = { top: state.viewport.scrollTop / scale, left: state.viewport.scrollLeft / scale };
       if (state.renderFocus?.isConnected && document.activeElement === document.body) {
         (state.renderFocus.disabled ? state === peekPane ? select : pageInput : state.renderFocus).focus({ preventScroll: true });
       }
       state.renderFocus = null;
+      // The raster remains usable even when a malformed page has no text layer.
+      // Each layer belongs to this render token and is cancelled on repaint.
+      if (TextLayer) void renderText(state, page, viewport, bounds, surface, !!region, live);
       return true;
     } catch (error) {
       if (!live() || error.name === 'RenderingCancelledException') return false;
       report(state, error);
       return false;
+    }
+  }
+
+  async function renderText(state, page, viewport, bounds, surface, cropped, live) {
+    try {
+      const text = await page.getTextContent();
+      if (!live()) return;
+      const offset = element('div', 'previewTextOffset');
+      offset.style.left = -bounds.x + 'px'; offset.style.top = -bounds.y + 'px';
+      const layer = element('div', 'textLayer'); layer.style.visibility = 'hidden';
+      offset.append(layer); surface.append(offset);
+      const task = new TextLayer({ textContentSource: text, container: layer, viewport });
+      state.textLayer = task;
+      await task.render();
+      if (!live()) return;
+      if (cropped) {
+        const box = surface.getBoundingClientRect();
+        // Remove cropped-out runs from the DOM too, so copying a region cannot
+        // include invisible text from the rest of the source page.
+        for (const span of task.textDivs) {
+          const rect = span.getBoundingClientRect();
+          if (rect.left < box.left - 1 || rect.right > box.right + 1 ||
+              rect.top < box.top - 1 || rect.bottom > box.bottom + 1) span.remove();
+        }
+      }
+      layer.style.visibility = '';
+      layer.dataset.ready = 'true';
+    } catch (error) {
+      if (live() && error.name !== 'AbortException') onError(error);
     }
   }
 
@@ -335,6 +389,13 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     return pinTarget({ pageNumber: page, left: null, top: null, destination: [page - 1, { name: 'Fit' }] });
   }
 
+  function pinRegion({ pageNumber, rect, rotation }) {
+    if (!doc || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > doc.numPages ||
+        !Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isFinite) ||
+        rect[2] <= rect[0] || rect[3] <= rect[1] || ![0, 90, 180, 270].includes(rotation)) return Promise.resolve(false);
+    return pinTarget({ pageNumber, rect: [...rect], rotation, left: null, top: null });
+  }
+
   listen(closePeekButton, 'click', () => hide(peekPane));
   listen(closeSplitButton, 'click', () => hide(splitPane));
   listen(go, 'click', () => {
@@ -348,6 +409,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   listen(pin, 'click', () => { if (peekPane.target) void pinTarget(peekPane.target, true); });
   listen(previous, 'click', () => { if (splitPane.target) void pinCurrent(splitPane.target.pageNumber - 1); });
   listen(next, 'click', () => { if (splitPane.target) void pinCurrent(splitPane.target.pageNumber + 1); });
+  listen(fullPage, 'click', () => { if (splitPane.target) void pinCurrent(splitPane.target.pageNumber); });
   listen(pageInput, 'change', () => {
     // Closing/disabling a dirty number input can itself emit change on blur.
     // That event must not reopen a pane or start a duplicate keyboard render.
@@ -397,6 +459,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
     },
     peek: openPeek,
     pinCurrent,
+    pinRegion,
     closePeek: () => hide(peekPane),
     closeSplit: () => hide(splitPane),
     dispose() {

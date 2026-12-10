@@ -37,6 +37,8 @@ search box stay closed until you need them. Hover over an icon to see its name.
 | --- | --- |
 | Go to a page | Enter its number in the toolbar, or use the previous/next arrows. |
 | Change zoom | Use **−** / **+**, or select **Fit page**, **Fit width** or **100%**. |
+| Pan a zoomed page | Click the **Hand tool** beside zoom, then drag in the document, reference popup or pinned pane. Click it again to select text and follow links. Holding **Space** while dragging also works temporarily. |
+| Copy a passage | Select text directly on the PDF, including in reference popups and pinned panes, then press **Cmd/Ctrl+C**. |
 | Return after a jump | Use **Back** and **Forward** in the toolbar. |
 | Browse sections | Open the upper-left sidebar icon and choose **Outline**. Filter sections or expand/collapse branches. |
 | Browse pages visually | Choose **Pages** in the sidebar to see thumbnails. |
@@ -71,6 +73,16 @@ windows, left/right placements stack above/below the document.
 Drag the divider between the two views to resize the pinned pane. When the
 divider is focused, arrow keys resize it too; hold **Shift** for larger steps.
 
+To keep just a figure, table or equation visible, right-click its page, choose
+**Pin region…**, then drag a rectangle around it. Press **Escape** or **Cancel**
+to abandon the selection. The region uses the same pinned pane, with independent
+zoom, placement and divider controls. **Show full page** restores its source page;
+the pinned page arrows also return to whole-page reading.
+
+Region text is selectable when a complete text run fits inside the rectangle.
+Draw around the full line to copy it. Text cut by the edge stays visible in the
+image but is excluded from selection, along with text outside the region.
+
 ### Outlines, figures and equations
 
 The outline uses the PDF's embedded bookmarks and marks the section you are
@@ -100,6 +112,7 @@ These shortcuts apply while the reader is focused:
 | Escape in search or a preview pane | Close it |
 | Cmd/Ctrl+Plus / Cmd/Ctrl+Minus | Zoom in / out |
 | Cmd/Ctrl+0 | Fit width |
+| Hold Space + drag | Pan the document, reference popup or pinned view |
 
 ## Reading position and limits
 

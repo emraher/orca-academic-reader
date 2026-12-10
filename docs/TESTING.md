@@ -22,7 +22,7 @@ Individual commands are `npm run build`, `npm run validate`, `npm test` and
 
 ## Current coverage (2026-12-10)
 
-**32 Node tests and 37 browser tests** pass locally on macOS 15.7.3 / Apple
+**32 Node tests and 53 browser tests** pass locally on macOS 15.7.3 / Apple
 Silicon, Node 26.12.1, Chrome 157.0.8103.52 and Playwright 1.65.2.
 
 Node tests cover byte validation, replacement cancellation/failure recovery,
@@ -51,6 +51,16 @@ against synthetic fixtures and the documented Orca binary API mock. They cover:
   narrow stacking and cancellation during a pending pinned render.
 - Independent pinned zoom with bounded canvases, all four pane placements,
   height-aware page fit, narrow stacking and no duplicated pinned-text excerpt.
+- Region pinning through the context menu and a drawn rectangle, with exact
+  cropped-pixel checks at all four page rotations; equation text alignment,
+  high-density rendering, image-only pages, edge clamping, tiny selections,
+  cancellation and return to whole-page reading.
+- Selectable PDF text in popups and pinned pages/regions, crop-excluded text
+  removal, zoom/placement alignment and late text extraction after replacement.
+- Space-drag panning across all three views, text input preservation, suppressed
+  link activation while panning, window-blur cleanup and ordinary selection
+  afterward. Coverage includes dragging after a zoom button retains focus and
+  toggling the Hand tool for dragging without Space in all three views.
 - The minimal default UI: one 44-pixel toolbar, whole-page fit, hidden sidebar
   and find box, search while typing, Cmd/Ctrl+F and on-demand advanced tools.
 

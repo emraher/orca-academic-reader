@@ -1,5 +1,5 @@
 // Original synthetic academic manuscript. No third-party paper or personal data.
-export function makeAcademicPdf({ outline = true, text = true, label = '', sharedBoundary = false } = {}) {
+export function makeAcademicPdf({ outline = true, text = true, label = '', sharedBoundary = false, rotation = 0 } = {}) {
   const objects = [], add = value => (objects.push(value), objects.length);
   const escape = value => value.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)');
   const stream = value => `<< /Length ${Buffer.byteLength(value)} >>\nstream\n${value}\nendstream`;
@@ -27,7 +27,7 @@ export function makeAcademicPdf({ outline = true, text = true, label = '', share
   for (let i = 0; i < 4; i++) {
     const content = add(stream(text ? [...bodies[i], ...(label ? [line(label, 55, 10)] : [])].join('\n') : '0.2 0.4 0.6 rg 45 395 180 55 re f'));
     const links = i === 0 && text ? '/Annots [<< /Type /Annot /Subtype /Link /Rect [42 593 265 615] /Border [0 0 0] /Dest (reference-1) >> << /Type /Annot /Subtype /Link /Rect [42 553 165 575] /Border [0 0 0] /Dest (footnote-1) >> << /Type /Annot /Subtype /Link /Rect [42 513 210 535] /Border [0 0 0] /Dest (missing-reference) >>]' : '';
-    objects[pageRefs[i] - 1] = `<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 500 800] /Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R >> >> /Contents ${content} 0 R ${links} >>`;
+    objects[pageRefs[i] - 1] = `<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 500 800] /Rotate ${rotation} /Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R >> >> /Contents ${content} 0 R ${links} >>`;
   }
   let outlineEntry = '';
   if (outline) {
