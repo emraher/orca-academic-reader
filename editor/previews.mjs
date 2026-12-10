@@ -71,7 +71,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
 
   const splitPane = pane(splitRoot, 'Pinned page', false);
   splitPane.header.classList.add('pinnedHeader');
-  splitRoot.dataset.position = 'right';
+  splitRoot.dataset.position = 'bottom';
   const previous = button('splitPrev', '‹'); previous.setAttribute('aria-label', 'Previous pinned page');
   const next = button('splitNext', '›'); next.setAttribute('aria-label', 'Next pinned page');
   const pageInput = element('input'); pageInput.id = 'splitPage'; pageInput.type = 'number';
@@ -95,6 +95,7 @@ export function createPreviews({ peekRoot, splitRoot, onNavigate = () => {}, onE
   for (const value of ['right', 'left', 'top', 'bottom']) {
     const option = element('option', '', value[0].toUpperCase() + value.slice(1)); option.value = value; placement.append(option);
   }
+  placement.value = splitRoot.dataset.position;
   tools.append(zoomControls, placement); splitPane.header.append(tools, closeSplitButton);
 
   function cancel(state) {

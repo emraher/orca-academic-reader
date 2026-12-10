@@ -84,6 +84,7 @@ test('pinned reading remains independent while main pages change and closes clea
   await expect(page.locator('#peekPanel')).toBeHidden();
   await expect(page.locator('#splitPanel')).toBeVisible();
   await expect(page.locator('#splitPage')).toHaveValue('4');
+  await expect(page.locator('#splitPosition')).toHaveValue('bottom');
   await expect(page.locator('#splitPanel canvas')).toBeVisible();
   await page.locator('#page').fill('2'); await page.locator('#page').press('Enter');
   await expect(page.locator('#page')).toHaveValue('2');
@@ -109,9 +110,15 @@ test('pinned zoom and all four placements stay independent from the main reader'
   await page.locator('#page').fill('2'); await page.locator('#page').press('Enter');
   await page.locator('#pinPage').click();
   await expect(page.locator('#splitZoom')).toBeEnabled();
+  await expect(page.locator('#splitPosition')).toHaveValue('bottom');
+  const main = await page.locator('#reader').boundingBox(), pinned = await page.locator('#splitPanel').boundingBox();
+  expect(pinned.y).toBeGreaterThanOrEqual(main.y + main.height - 1);
+  await page.screenshot({ path: '.orca/pinned-bottom-default.png' });
+  await page.locator('#splitPosition').selectOption('right');
   await expect(page.locator('#splitPanel .previewText')).toHaveCount(0);
   const pinnedCanvas = page.locator('#splitPanel canvas');
   const width = () => pinnedCanvas.evaluate(canvas => canvas.getBoundingClientRect().width);
+  await expect.poll(width).toBeLessThan(await page.locator('#splitPanel').evaluate(element => element.clientWidth));
   const fittedWidth = await width();
   await page.locator('#splitZoom').selectOption('2');
   await expect(page.locator('#splitPlus')).toBeEnabled();

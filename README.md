@@ -55,7 +55,8 @@ link are not resolved automatically.
 
 ### Read two places at once
 
-Click **Split view** at the right of the toolbar to pin the current page. The
+Click **Split view** at the right of the toolbar to pin the current page below
+the main document by default. The
 pinned pane has its own page and zoom controls: changing them leaves the main
 document in place. Use its placement menu to pin it **Left**, **Right**, **Top**
 or **Bottom**. Choose **Fit width**, **Fit page**, a zoom percentage or **−** / **+**
