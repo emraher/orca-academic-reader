@@ -11,6 +11,12 @@ export async function pdfjsBuildInternals(source) {
   // Upstream's name-table builder uses this new Math method for byte lengths.
   // Older Node releases need an exact integer-only fallback, scoped here.
   const shim = `const Math = Object.create(globalThis.Math);
+const Map = globalThis.Map.prototype.getOrInsertComputed ? globalThis.Map : class extends globalThis.Map {
+  getOrInsertComputed(key, compute) {
+    if (this.has(key)) return this.get(key);
+    const value = compute(key); this.set(key, value); return value;
+  }
+};
 Math.sumPrecise ??= values => {
   let total = 0;
   for (const value of values) {
