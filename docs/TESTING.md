@@ -22,18 +22,24 @@ Individual commands are `npm run build`, `npm run validate`, `npm test` and
 
 ## Current coverage (2026-12-10)
 
-**32 Node tests and 53 browser tests** pass locally on macOS 15.7.3 / Apple
+**35 Node tests and 56 browser tests** pass locally on macOS 15.7.3 / Apple
 Silicon, Node 26.12.1, Chrome 157.0.8103.52 and Playwright 1.65.2.
 
 Node tests cover byte validation, replacement cancellation/failure recovery,
 coordinate history, academic text analysis, preview destination validation,
 search excerpts/ranges/selection and distribution assets/licences. An unchanged
 rebuild preserves watched files and directories so it does not remount Orca.
+Every converted CMap is compared with its upstream mappings, and all 14 font
+programs must survive WOFF packaging byte for byte. The package check rejects
+binary/bytecode assets outside permitted image and web-font formats.
 
 Browser tests run real PDF.js 6.5.438, its text/annotation layers and local worker
 against synthetic fixtures and the documented Orca binary API mock. They cover:
 
 - Rendering, selectable text, bookmarks, history, zoom/resize and lazy thumbnails.
+- Valid WOFF loading and pixel-identical rendering of the 14 standard fonts;
+  Japanese extraction/search through text CMaps; JPEG2000, CCITT fax images and
+  ICC alternate colors with local JavaScript decoders and no WASM requests.
 - Empty, corrupt, encrypted, no-outline and text-free input; stale/rapid/failed
   replacements; input-byte preservation, worker/subscription teardown and no
   document writes or requests outside the loopback origin.

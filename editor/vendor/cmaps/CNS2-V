@@ -1,0 +1,10 @@
+%!PS-Adobe-3.0 Resource-CMap
+% CNS2-V: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /CNS2-V def
+/CMapType 1 def
+/WMode 1 def
+/CNS2-H usecmap
+0 begincodespacerange
+endcodespacerange
+endcmap

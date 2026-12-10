@@ -8,6 +8,7 @@ import { createPanning } from './pan.mjs';
 import { createRegionSelection } from './region-select.mjs';
 import { createNavigation } from './navigation.mjs';
 import { createFindController } from './search.mjs';
+import { ReaderBinaryDataFactory } from './font-data.mjs';
 
 globalThis.pdfjsLib = pdfjs;
 const { EventBus, PDFLinkService, PDFFindController, PDFViewer } = await import('./vendor/web/pdf_viewer.mjs');
@@ -257,8 +258,9 @@ const loader = new DocumentLoader({
   createTask: hostDoc => pdfjs.getDocument({
     // PDF.js transfers/detaches its input. Orca's original buffer remains untouched.
     data: new Uint8Array(hostDoc.content.bytes.slice(0)),
-    cMapUrl: asset('cmaps/'), cMapPacked: true, standardFontDataUrl: asset('standard_fonts/'),
-    wasmUrl: asset('wasm/'), iccUrl: asset('iccs/'),
+    cMapUrl: asset('cmaps/'), cMapPacked: false, standardFontDataUrl: asset('standard_fonts/'),
+    BinaryDataFactory: ReaderBinaryDataFactory, useWorkerFetch: false,
+    wasmUrl: asset('decoders/'), useWasm: false,
     isEvalSupported: false, enableScripting: false, enableXfa: false,
   }),
   commit: commitDocument,

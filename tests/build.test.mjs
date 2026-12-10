@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 test('distribution includes matching local worker, viewer, decoders and all asset licences', async () => {
   const pkg = JSON.parse(await readFile('package.json', 'utf8'));
   assert.equal(JSON.parse(await readFile('dist/editor/vendor/version.json', 'utf8')).pdfjs, pkg.dependencies['pdfjs-dist']);
-  for (const file of ['build/pdf.mjs', 'build/pdf.worker.mjs', 'web/pdf_viewer.mjs', 'web/pdf_viewer.css', 'cmaps/LICENSE', 'standard_fonts/LICENSE_FOXIT', 'standard_fonts/LICENSE_LIBERATION', 'wasm/LICENSE_OPENJPEG', 'wasm/LICENSE_JBIG2', 'wasm/LICENSE_QCMS', 'iccs/LICENSE', 'LICENSE']) {
+  for (const file of ['build/pdf.mjs', 'build/pdf.worker.mjs', 'web/pdf_viewer.mjs', 'web/pdf_viewer.css', 'cmaps/LICENSE', 'standard_fonts/LICENSE_FOXIT', 'standard_fonts/LICENSE_LIBERATION', 'decoders/LICENSE_OPENJPEG', 'decoders/LICENSE_JBIG2', 'decoders/LICENSE_QCMS', 'LICENSE']) {
     assert.ok((await stat(`dist/editor/vendor/${file}`)).size > 0, file);
   }
   for (const file of ['build/pdf.mjs', 'build/pdf.worker.mjs', 'web/pdf_viewer.mjs']) {
@@ -15,7 +15,7 @@ test('distribution includes matching local worker, viewer, decoders and all asse
       `Direct Git installs must ship the same ${file} as dist`);
   }
   assert.deepEqual((await readdir('dist')).sort(), ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'editor', 'orca-plugin.json']);
-  assert.ok(!(await readdir('dist/editor/vendor/wasm')).some(name => /quickjs/i.test(name)));
+  assert.ok(!(await readdir('dist/editor/vendor/decoders')).some(name => /quickjs|\.wasm$/i.test(name)));
   assert.ok(!(await readdir('dist/editor')).includes('desktop-probe.mjs'), 'The desktop test probe must not ship');
 });
 

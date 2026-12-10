@@ -1,0 +1,13 @@
+%!PS-Adobe-3.0 Resource-CMap
+% Roman: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /Roman def
+/CMapType 1 def
+/WMode 0 def
+1 begincodespacerange
+<00> <ff>
+endcodespacerange
+1 begincidrange
+<20> <7e> 231
+endcidrange
+endcmap

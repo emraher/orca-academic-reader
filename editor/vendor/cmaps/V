@@ -1,0 +1,43 @@
+%!PS-Adobe-3.0 Resource-CMap
+% V: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /V def
+/CMapType 1 def
+/WMode 1 def
+/H usecmap
+0 begincodespacerange
+endcodespacerange
+5 begincidrange
+<2122> <2123> 7887
+<2131> <2132> 7889
+<213c> <213e> 7891
+<2141> <2145> 7894
+<214a> <215b> 7899
+endcidrange
+21 begincidchar
+<2161> 7917
+<2421> 7918
+<2423> 7919
+<2425> 7920
+<2427> 7921
+<2429> 7922
+<2443> 7923
+<2463> 7924
+<2465> 7925
+<2467> 7926
+<246e> 7927
+<2521> 7928
+<2523> 7929
+<2525> 7930
+<2527> 7931
+<2529> 7932
+<2543> 7933
+<2563> 7934
+<2565> 7935
+<2567> 7936
+<256e> 7937
+endcidchar
+1 begincidrange
+<2575> <2576> 7938
+endcidrange
+endcmap

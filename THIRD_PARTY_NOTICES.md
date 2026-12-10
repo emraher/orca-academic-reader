@@ -7,23 +7,35 @@ Our original code is MIT (see LICENSE). Dependency and asset licences remain the
 Source: https://github.com/mozilla/pdf.js/tree/0a4153349dc473ba950fc17941c5ca7eda43c1de
 
 Copyright Mozilla Foundation and contributors. Apache License 2.0.
-Unmodified runtime modules, viewer CSS/images, worker, CMaps, fonts, decoders and ICC
-profiles are copied from the pinned npm package. The full licence is distributed in
+Unmodified runtime modules, viewer CSS/images, worker and JavaScript image decoders
+are copied from the pinned npm package. CMaps are converted to standard text CMaps;
+fonts are repackaged as WOFF 1. No WASM bytecode or ICC profiles are distributed.
+The full licence is distributed in
 `editor/vendor/LICENSE`; file headers are retained. No upstream root NOTICE file is
 present in this version. Subcomponent notices travel beside their assets:
 
 - `cmaps/LICENSE`: Adobe CMap resources, redistribution terms and disclaimer.
+  `scripts/pdfjs-assets.mjs` uses the pinned upstream parser to make text CMaps.
+  Tests compare every mapping, code space and writing mode with the originals.
 - `standard_fonts/LICENSE_FOXIT`: Foxit font redistribution terms and disclaimer.
 - `standard_fonts/LICENSE_LIBERATION`: Red Hat Liberation Sans 1.07.4, GPLv2 with the
-  stated font exceptions, full licence and copyright. These font binaries are
-  unmodified. Exact upstream font inputs and provenance:
+  stated font exceptions, full licence and copyright. The original TrueType tables
+  are preserved exactly inside WOFF containers. Exact upstream font inputs and provenance:
   https://github.com/mozilla/pdf.js/tree/0a4153349dc473ba950fc17941c5ca7eda43c1de/external/standard_fonts
   (the four original TTFs and README). This is not the OFL licence used by
   Liberation 2.x. Retain the full included GPL/exception terms when distributing.
-- `wasm/LICENSE_OPENJPEG`, `LICENSE_JBIG2`, `LICENSE_QCMS` and the corresponding
+- `decoders/LICENSE_OPENJPEG`, `LICENSE_JBIG2`, `LICENSE_QCMS` and the corresponding
   `LICENSE_PDFJS_*` files: upstream decoder and PDF.js wrapper licences (BSD-style,
-  Apache-2.0 and MIT as specified in those files).
-- `iccs/LICENSE`: CC0 profile dedication.
+  Apache-2.0 and MIT as specified in those files). The OpenJPEG and JBIG2/CCITT
+  JavaScript fallback modules are upstream files, not encoded WASM. The QCMS
+  wrapper remains in the unmodified worker, so its notices are retained too.
+
+Foxit's `.pfb` inputs contain bare CFF font programs. The build wraps their exact
+bytes in complete OpenType/WOFF web fonts using PDF.js's font-table builder;
+PDF.js receives the original CFF table when reading a PDF. No glyph outlines or
+font programs are modified. All 14 font programs are checked byte for byte, and
+their PDF rendering is compared with the original package. Conversion source is
+in `scripts/pdfjs-assets.mjs`; the runtime font adapter is `editor/font-data.mjs`.
 
 QuickJS and its wrapper are not bundled: the reader has no PDF scripting manager.
 

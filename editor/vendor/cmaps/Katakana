@@ -1,0 +1,14 @@
+%!PS-Adobe-3.0 Resource-CMap
+% Katakana: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /Katakana def
+/CMapType 1 def
+/WMode 0 def
+1 begincodespacerange
+<00> <ff>
+endcodespacerange
+2 begincidrange
+<20> <5f> 326
+<60> <7e> 391
+endcidrange
+endcmap

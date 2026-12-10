@@ -1,0 +1,28 @@
+%!PS-Adobe-3.0 Resource-CMap
+% KSC-V: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /KSC-V def
+/CMapType 1 def
+/WMode 1 def
+/KSC-H usecmap
+0 begincodespacerange
+endcodespacerange
+16 begincidrange
+<2122> <2123> 8056
+<2125> <2125> 8058
+<2126> <2126> 8320
+<2129> <212b> 8059
+<212d> <212d> 8062
+<2132> <213d> 8063
+<216b> <216b> 8075
+<2321> <2321> 8076
+<2328> <2329> 8077
+<232c> <232c> 8079
+<232e> <232e> 8080
+<233a> <233f> 8081
+<235b> <235b> 8087
+<235d> <235d> 8088
+<235f> <235f> 8089
+<237b> <237e> 8090
+endcidrange
+endcmap

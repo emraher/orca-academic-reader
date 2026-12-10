@@ -24,6 +24,15 @@ commit (for example `v0.1.0`), push that tag and add the `orca-plugin` repositor
 topic. These are publishing steps; preparing the repository does not perform them.
 Check `https://orca.dev/plugins/emraher/orca-academic-reader` after indexing.
 
+The directory rejects binary support files, including `.bcmap`, `.ttf`, `.pfb`,
+`.wasm` and `.icc` assets. `npm run build` converts the pinned CMaps to text,
+packages unchanged font programs in supported WOFF containers, and copies the
+upstream JavaScript image decoders. It omits WASM bytecode and ICC profiles.
+The asset tests verify mapping/font equivalence and the supported file formats.
+Keep those checks passing before tagging; renaming a binary extension is not a
+package conversion. The directory rechecks new version tags periodically; its
+repository status page reports the version it has checked and any rejection.
+
 Follow the current [Orca authoring and publishing guide](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md#4-list-it-in-the-orca-plugin-directory)
 for directory and catalog requirements. A catalog submission uses the exact
 output from `orca plugin release-entry .`; do not invent commit or content hashes.

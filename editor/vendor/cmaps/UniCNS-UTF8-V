@@ -1,0 +1,27 @@
+%!PS-Adobe-3.0 Resource-CMap
+% UniCNS-UTF8-V: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /UniCNS-UTF8-V def
+/CMapType 1 def
+/WMode 1 def
+/UniCNS-UTF8-H usecmap
+0 begincodespacerange
+endcodespacerange
+6 begincidchar
+<e28093> 120
+<e28094> 122
+<e280a5> 109
+<efb98f> 13745
+<efbd9b> 134
+<efbd9d> 135
+endcidchar
+7 begincidrange
+<e38088> <e38089> 150
+<e3808a> <e3808b> 146
+<e3808c> <e3808d> 154
+<e3808e> <e3808f> 158
+<e38090> <e38091> 142
+<e38094> <e38095> 138
+<efbc88> <efbc89> 130
+endcidrange
+endcmap

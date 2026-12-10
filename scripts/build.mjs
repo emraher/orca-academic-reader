@@ -1,6 +1,7 @@
 import { mkdir, rm, readFile, writeFile, readdir, rename, mkdtemp } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
+import { pdfjsBuildInternals, textCMap, sfntToWoff, cffToWoff } from './pdfjs-assets.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const source = join(root, 'node_modules', 'pdfjs-dist');
 // Git installs do not run npm: keep the root editor's runtime assets ready.
@@ -15,11 +16,26 @@ async function collect(directory, prefix, files, filter = () => true) {
     else if (entry.isFile()) files.set(name, await readFile(join(directory, entry.name)));
   }
 }
-for (const path of ['build/pdf.mjs', 'build/pdf.worker.mjs', 'web/pdf_viewer.mjs', 'web/pdf_viewer.css', 'web/images', 'cmaps', 'standard_fonts', 'wasm', 'iccs', 'LICENSE']) {
-  // No PDF scripting manager is installed: omit its QuickJS runtime and licences.
-  if (['web/images', 'cmaps', 'standard_fonts', 'wasm', 'iccs'].includes(path)) {
-    await collect(join(source, path), path, vendor, name => !/quickjs/i.test(name));
+for (const path of ['build/pdf.mjs', 'build/pdf.worker.mjs', 'web/pdf_viewer.mjs', 'web/pdf_viewer.css', 'web/images', 'LICENSE']) {
+  if (path === 'web/images') {
+    await collect(join(source, path), path, vendor);
   } else vendor.set(path, await readFile(join(source, path)));
+}
+const internals = await pdfjsBuildInternals(source);
+const { BinaryCMapReader } = internals;
+for (const name of await readdir(join(source, 'cmaps'))) {
+  const bytes = await readFile(join(source, 'cmaps', name));
+  vendor.set('cmaps/' + name.replace(/\.bcmap$/, ''), name.endsWith('.bcmap') ? await textCMap(bytes, name.slice(0, -6), BinaryCMapReader) : bytes);
+}
+for (const name of await readdir(join(source, 'standard_fonts'))) {
+  const bytes = await readFile(join(source, 'standard_fonts', name));
+  const output = name.replace(/\.(ttf|pfb)$/, '.woff');
+  vendor.set('standard_fonts/' + output, name.endsWith('.ttf') ? sfntToWoff(bytes) : name.endsWith('.pfb') ? cffToWoff(bytes, name.slice(0, -4), internals) : bytes);
+}
+for (const name of await readdir(join(source, 'wasm'))) {
+  // Ship upstream JavaScript decoders, with no WASM bytecode or QuickJS runtime.
+  if (/quickjs/i.test(name) || name.endsWith('.wasm')) continue;
+  vendor.set('decoders/' + name, await readFile(join(source, 'wasm', name)));
 }
 vendor.set('version.json', Buffer.from(JSON.stringify({ pdfjs: pkg.version }) + '\n'));
 const distribution = new Map();

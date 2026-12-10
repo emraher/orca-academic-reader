@@ -1,0 +1,16 @@
+%!PS-Adobe-3.0 Resource-CMap
+% UniJIS-UCS2-HW-H: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /UniJIS-UCS2-HW-H def
+/CMapType 1 def
+/WMode 0 def
+/UniJIS-UCS2-H usecmap
+0 begincodespacerange
+endcodespacerange
+4 begincidrange
+<20> <5b> 231
+<5c> <5c> 8719
+<5d> <7e> 292
+<a5> <a5> 291
+endcidrange
+endcmap

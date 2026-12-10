@@ -1,0 +1,20 @@
+%!PS-Adobe-3.0 Resource-CMap
+% Hiragana: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /Hiragana def
+/CMapType 1 def
+/WMode 0 def
+1 begincodespacerange
+<00> <ff>
+endcodespacerange
+8 begincidrange
+<20> <20> 515
+<21> <25> 327
+<26> <2f> 516
+<30> <30> 342
+<31> <5d> 526
+<5e> <5f> 388
+<60> <62> 571
+<66> <7e> 574
+endcidrange
+endcmap

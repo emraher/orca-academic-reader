@@ -1,0 +1,13 @@
+%!PS-Adobe-3.0 Resource-CMap
+% ETenms-B5-H: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /ETenms-B5-H def
+/CMapType 1 def
+/WMode 0 def
+/ETen-B5-H usecmap
+0 begincodespacerange
+endcodespacerange
+1 begincidrange
+<20> <7e> 1
+endcidrange
+endcmap

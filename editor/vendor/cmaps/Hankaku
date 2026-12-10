@@ -1,0 +1,22 @@
+%!PS-Adobe-3.0 Resource-CMap
+% Hankaku: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /Hankaku def
+/CMapType 1 def
+/WMode 0 def
+1 begincodespacerange
+<00> <ff>
+endcodespacerange
+10 begincidrange
+<20> <5f> 231
+<60> <60> 231
+<61> <7e> 296
+<81> <85> 327
+<86> <8f> 516
+<90> <90> 342
+<91> <9f> 526
+<a1> <df> 327
+<e0> <fd> 541
+<fe> <ff> 388
+endcidrange
+endcmap

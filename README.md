@@ -12,7 +12,8 @@ are rendered locally without uploads or external services.
 Requires **Orca desktop 1.4.248 or later**. Tested on Orca 1.4.304 on macOS with
 Apple Silicon.
 
-Install from this GitHub repository using the Orca CLI:
+In Orca, open **Plugins**, search for **Academic Reader** and choose the plugin
+published by **emraher**. You can also install from this repository using the CLI:
 
 ```sh
 orca plugin install emraher/orca-academic-reader
@@ -122,6 +123,8 @@ Normal Quarto renders can recreate the editor in Orca 1.4.304 and reset position
 an optional render helper is documented in [desktop acceptance](docs/DESKTOP_ACCEPTANCE.md).
 
 Search and inferred navigation require embedded text; there is no OCR.
+The package uses PDF.js's JavaScript image decoders. ICC-based colors use the
+PDF's alternate color space rather than full ICC color management.
 Password-protected PDFs are unsupported. The input limit is **64 MiB**.
 Annotations and PDF editing are not included. External links are disabled.
 Intel macOS, remote hosts and browser clients have not been validated.

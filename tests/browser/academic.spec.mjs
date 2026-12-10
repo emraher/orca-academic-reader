@@ -240,7 +240,13 @@ test('pinned fit-page follows height changes and narrow placement remains usable
   await page.locator('#splitZoom').selectOption('page-fit');
   await expect(page.locator('#splitZoom')).toBeEnabled();
   const canvas = page.locator('#splitPanel canvas'), viewport = page.locator('#splitPanel .previewViewport');
-  await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(await viewport.evaluate(element => element.clientHeight));
+  // A pending resize briefly adds a loading notice. Compare both dimensions
+  // in the same frame instead of freezing that temporary viewport height.
+  const overflow = () => viewport.evaluate(element => {
+    const canvas = element.querySelector('canvas');
+    return canvas ? canvas.getBoundingClientRect().height - element.clientHeight : Infinity;
+  });
+  await expect.poll(overflow).toBeLessThan(0);
   const before = (await canvas.boundingBox()).height;
   await page.setViewportSize({ width: 1200, height: 650 });
   await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(before - 20);
@@ -255,7 +261,7 @@ test('pinned fit-page follows height changes and narrow placement remains usable
     else expect(pinned.y).toBeGreaterThanOrEqual(main.y + main.height - 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(760);
   }
-  await expect.poll(() => canvas.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(await viewport.evaluate(element => element.clientHeight));
+  await expect.poll(overflow).toBeLessThan(0);
   expect(errors).toEqual([]);
 });
 

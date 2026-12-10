@@ -1,0 +1,55 @@
+%!PS-Adobe-3.0 Resource-CMap
+% Ext-RKSJ-V: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /Ext-RKSJ-V def
+/CMapType 1 def
+/WMode 1 def
+/Ext-RKSJ-H usecmap
+0 begincodespacerange
+endcodespacerange
+12 begincidrange
+<8141> <8142> 7887
+<8143> <8143> 8268
+<8144> <8144> 8274
+<814a> <814a> 8272
+<814b> <814b> 8271
+<815b> <815d> 7891
+<8160> <8164> 7894
+<8165> <8165> 8281
+<8166> <8166> 8276
+<8167> <8167> 8279
+<8168> <8168> 8278
+<8169> <817a> 7899
+endcidrange
+24 begincidchar
+<818b> 8269
+<818c> 8273
+<818d> 8283
+<81ac> 8270
+<829f> 7918
+<82a1> 7919
+<82a3> 7920
+<82a5> 7921
+<82a7> 7922
+<82c1> 7923
+<82e1> 7924
+<82e3> 7925
+<82e5> 7926
+<82ec> 7927
+<8340> 7928
+<8342> 7929
+<8344> 7930
+<8346> 7931
+<8348> 7932
+<8362> 7933
+<8383> 7934
+<8385> 7935
+<8387> 7936
+<838e> 7937
+endcidchar
+3 begincidrange
+<8395> <8396> 7938
+<875f> <876e> 7940
+<8780> <8781> 7956
+endcidrange
+endcmap

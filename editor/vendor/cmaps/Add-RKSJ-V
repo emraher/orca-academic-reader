@@ -1,0 +1,81 @@
+%!PS-Adobe-3.0 Resource-CMap
+% Add-RKSJ-V: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /Add-RKSJ-V def
+/CMapType 1 def
+/WMode 1 def
+/Add-RKSJ-H usecmap
+0 begincodespacerange
+endcodespacerange
+11 begincidrange
+<8141> <8142> 7887
+<8143> <8143> 8268
+<8144> <8144> 8274
+<8150> <8151> 7889
+<815b> <815d> 7891
+<8160> <8164> 7894
+<8165> <8165> 8282
+<8166> <8166> 8275
+<8167> <8167> 8280
+<8168> <8168> 8277
+<8169> <817a> 7899
+endcidrange
+10 begincidchar
+<829f> 7918
+<82a1> 7919
+<82a3> 7920
+<82a5> 7921
+<82a7> 7922
+<82c1> 7923
+<82e1> 7924
+<82e3> 7925
+<82e5> 7926
+<82ec> 7927
+endcidchar
+1 begincidrange
+<82f3> <82f4> 8264
+endcidrange
+10 begincidchar
+<8340> 7928
+<8342> 7929
+<8344> 7930
+<8346> 7931
+<8348> 7932
+<8362> 7933
+<8383> 7934
+<8385> 7935
+<8387> 7936
+<838e> 7937
+endcidchar
+7 begincidrange
+<8395> <8396> 7938
+<ec78> <ec78> 7943
+<ec79> <ec79> 7940
+<ec7a> <ec7a> 8329
+<ec7b> <ec7b> 7941
+<ec7c> <ec7c> 8330
+<ec7d> <ec7e> 8339
+endcidrange
+11 begincidchar
+<ec80> 7945
+<ec81> 8338
+<ec82> 7947
+<ec83> 7951
+<ec84> 8348
+<ec85> 7953
+<ec86> 7950
+<ec87> 8344
+<ec88> 8347
+<ec89> 7954
+<ec8a> 8343
+endcidchar
+7 begincidrange
+<ec8b> <ec8c> 8349
+<ec8d> <ec8d> 8358
+<ec8e> <ec8e> 8357
+<ec8f> <ec8f> 8353
+<ec90> <ec90> 8356
+<ec95> <ec95> 8324
+<ef92> <ef92> 8333
+endcidrange
+endcmap

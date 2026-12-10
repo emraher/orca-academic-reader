@@ -1,0 +1,43 @@
+%!PS-Adobe-3.0 Resource-CMap
+% 78-EUC-V: lossless text conversion from pdfjs-dist; see LICENSE.
+begincmap
+/CMapName /78-EUC-V def
+/CMapType 1 def
+/WMode 1 def
+/78-EUC-H usecmap
+0 begincodespacerange
+endcodespacerange
+5 begincidrange
+<a1a2> <a1a3> 7887
+<a1b1> <a1b2> 7889
+<a1bc> <a1be> 7891
+<a1c1> <a1c5> 7894
+<a1ca> <a1db> 7899
+endcidrange
+21 begincidchar
+<a1e1> 7917
+<a4a1> 7918
+<a4a3> 7919
+<a4a5> 7920
+<a4a7> 7921
+<a4a9> 7922
+<a4c3> 7923
+<a4e3> 7924
+<a4e5> 7925
+<a4e7> 7926
+<a4ee> 7927
+<a5a1> 7928
+<a5a3> 7929
+<a5a5> 7930
+<a5a7> 7931
+<a5a9> 7932
+<a5c3> 7933
+<a5e3> 7934
+<a5e5> 7935
+<a5e7> 7936
+<a5ee> 7937
+endcidchar
+1 begincidrange
+<a5f5> <a5f6> 7938
+endcidrange
+endcmap

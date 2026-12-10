@@ -12,7 +12,8 @@ figures/tables, a numbered equation and controlled search text. Options remove
 bookmarks/text or put sections on shared boundary pages. No journal or private
 manuscript content is included.
 
-`encrypted.pdf` was generated from `makePdf({pages:1, outline:false})` using
+`encrypted.pdf.hex` stores the exact bytes of a PDF generated from
+`makePdf({pages:1, outline:false})` using
 qpdf 256-bit encryption (test passwords `reader` / `owner`). It contains only that
 synthetic content and is also MIT. Reproduce, with qpdf installed:
 
@@ -22,7 +23,8 @@ import { writeFileSync } from 'node:fs';
 import { makePdf } from './tests/fixtures/pdf.mjs';
 writeFileSync('/tmp/orca-reader-plain.pdf', makePdf({pages:1, outline:false}));
 JS
-qpdf --encrypt reader owner 256 -- /tmp/orca-reader-plain.pdf tests/fixtures/encrypted.pdf
+qpdf --encrypt reader owner 256 -- /tmp/orca-reader-plain.pdf /tmp/orca-reader-encrypted.pdf
+xxd -p /tmp/orca-reader-encrypted.pdf > tests/fixtures/encrypted.pdf.hex
 ```
 
 qpdf randomizes encryption metadata: reproduced bytes will differ. qpdf is only
@@ -34,3 +36,12 @@ embedded Latin Modern fonts, mathematical notation, Unicode text, a table,
 vector chart, internal links, bookmarks, four search matches and revision markers.
 It executes no code and includes no private manuscript or journal content.
 Generated PDF/TeX files and desktop evidence stay under ignored `.orca/`.
+
+## Support assets
+
+`support-assets.mjs` creates original PDFs that exercise the 14 unembedded standard
+fonts, Japanese predefined CMaps, JPEG2000, CCITT Group 4 and ICC alternate colors.
+Its tiny image payloads were generated from a quadrant grid and checkerboard with
+Pillow/OpenJPEG 2.5.4; they contain no manuscript data or executable code. Upstream
+font inputs used for rendering comparisons come from the pinned npm dependency
+at test time and are not embedded in these PDF fixtures.

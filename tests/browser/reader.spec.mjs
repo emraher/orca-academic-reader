@@ -119,7 +119,7 @@ for (const [name, fixture, message] of [
   ['corrupt', () => Buffer.from('not a PDF'), 'PDF unavailable'],
   ['empty bytes', () => Buffer.alloc(0), 'This PDF is empty'],
   ['zero pages', () => makePdf({ pages: 0 }), 'PDF unavailable'],
-  ['encrypted', () => readFile(new URL('../fixtures/encrypted.pdf', import.meta.url)), 'Password-protected PDFs are not supported'],
+  ['encrypted', async () => Buffer.from((await readFile(new URL('../fixtures/encrypted.pdf.hex', import.meta.url), 'utf8')).replace(/\s/g, ''), 'hex'), 'Password-protected PDFs are not supported'],
 ]) {
   test(`${name} input fails without an unhandled browser error`, async ({ page }) => {
     const { errors } = await openReader(page, await fixture());
