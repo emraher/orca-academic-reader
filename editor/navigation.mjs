@@ -1,4 +1,5 @@
 import { buildAcademicIndex } from './academic-index.mjs';
+import { referenceIndex } from './references.mjs';
 import { resolvePreviewDestination } from './previews.mjs';
 import { searchExcerpt } from './search.mjs';
 
@@ -10,10 +11,10 @@ const node = (tag, text, className) => {
   return element;
 };
 
-export function createNavigation({ onJump, onDestination, onSearch, onResult, onError }) {
+export function createNavigation({ onJump, onDestination, onSearch, onResult, onError, onReference }) {
   const lifetime = new AbortController();
   const listen = (id, event, callback) => $(id).addEventListener(event, callback, { signal: lifetime.signal });
-  const panels = { outline: 'outlinePanel', thumb: 'thumbs', objects: 'objectsPanel', search: 'searchPanel' };
+  const panels = { outline: 'outlinePanel', thumb: 'thumbs', objects: 'objectsPanel', search: 'searchPanel', notes: 'notesPanel' };
   let doc = null, signal = null, epoch = 0, tab = 'outline', pageNumber = 1, top = null;
   let tree = [], flat = [], active = null, index = null, indexPromise = null;
   let collapsed = new Set(), query = '', finder = null, resultLimit = 200, resultFrame = null, resultSerial = 0;
@@ -60,7 +61,7 @@ export function createNavigation({ onJump, onDestination, onSearch, onResult, on
         if (token === epoch) $('indexStatus').textContent = `Reading page text ${progress.completed} / ${progress.total}…`;
       } }).then(result => {
         if (token !== epoch) return null;
-        index = { objects: result.objects, headings: result.headings, failures: result.failures };
+        index = { objects: result.objects, headings: result.headings, failures: result.failures, references: referenceIndex(result) };
         $('indexStatus').hidden = !result.failures.length;
         $('indexStatus').textContent = result.failures.length ? `Text unavailable on ${result.failures.length} page(s). Navigation results may be incomplete.` : '';
         return index;
@@ -75,10 +76,16 @@ export function createNavigation({ onJump, onDestination, onSearch, onResult, on
   }
 
   function sectionAt(page, y) {
-    const candidates = flat.filter(item => item.target && item.target.pageNumber <= page);
-    const samePage = candidates.filter(item => item.target.pageNumber === page);
-    return samePage.filter(item => !Number.isFinite(y) || !Number.isFinite(item.target.top) || item.target.top >= y - 12).at(-1)
-      ?? candidates.filter(item => item.target.pageNumber < page).at(-1) ?? samePage[0] ?? null;
+    // Sections are sorted by page and descending PDF y. This runs on every
+    // scroll frame, including on long papers with hundreds of outline entries.
+    let low = 0, high = flat.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1, target = flat[mid].target;
+      if (target.pageNumber < page || (target.pageNumber === page &&
+          (!Number.isFinite(y) || !Number.isFinite(target.top) || target.top >= y - 12))) low = mid + 1;
+      else high = mid;
+    }
+    return flat[low - 1] ?? (flat[0]?.target.pageNumber === page ? flat[0] : null);
   }
 
   function setPage(page, y = null, force = false) {
@@ -203,6 +210,19 @@ export function createNavigation({ onJump, onDestination, onSearch, onResult, on
   function renderObjects() {
     if (!index || !doc || signal?.aborted) return;
     const filter = $('objectFilter').value.trim().toLocaleLowerCase(), kind = $('objectKind').value;
+    if (kind === 'reference') {
+      const entries = index.references.entries.filter(entry => entry.text.toLocaleLowerCase().includes(filter));
+      $('objects').replaceChildren();
+      $('objectsInfo').textContent = entries.length ? entries.length + ' inferred references · Select one to see where it is cited.' :
+        filter ? 'No matching references.' : 'No bibliography detected. A References heading and embedded text are needed.';
+      for (const entry of entries) {
+        const button = node('button', undefined, 'navEntry');
+        button.append(node('span', 'Page ' + entry.pageNumber + ' · Cited in ' + entry.links.length + ' passages', 'entryMeta'), node('span', entry.text));
+        button.onclick = () => onReference([entry]);
+        $('objects').append(button);
+      }
+      return;
+    }
     const items = index.objects.filter(item => (kind === 'all' || item.kind === kind) && item.title.toLocaleLowerCase().includes(filter));
     $('objects').replaceChildren();
     for (const item of items) {
@@ -304,7 +324,11 @@ export function createNavigation({ onJump, onDestination, onSearch, onResult, on
   listen('expandOutline', 'click', () => { collapsed.clear(); renderOutline(); });
   listen('collapseOutline', 'click', () => { collapsed = new Set(flatten(tree).map(item => item.id)); renderOutline(); });
   listen('inferOutline', 'click', () => { void inferOutline(); });
-  listen('objectFilter', 'input', renderObjects); listen('objectKind', 'change', renderObjects);
+  listen('objectFilter', 'input', renderObjects);
+  listen('objectKind', 'change', () => {
+    $('objectFilter').placeholder = $('objectKind').value === 'reference' ? 'Filter references' : 'Filter captions';
+    renderObjects();
+  });
   for (const id of ['caseSensitive', 'wholeWord', 'searchScope', 'rangeStart', 'rangeEnd']) listen(id, 'change', () => {
     $('searchRangeControls').hidden = $('searchScope').value !== 'range';
     resultLimit = 200; onSearch();
@@ -312,7 +336,7 @@ export function createNavigation({ onJump, onDestination, onSearch, onResult, on
   listen('moreSearch', 'click', () => { resultLimit += 200; updateSearch(finder, query); });
 
   return {
-    showTab, setPage, getRange, updateSearch,
+    showTab, setPage, getRange, updateSearch, sectionAt, ensureIndex,
     beginSearch() {
       awaitingSearch = true; resultSignature = null;
       ++resultSerial;

@@ -1,16 +1,9 @@
 // Store rectangles in PDF coordinates so crops survive zoom and rotated pages.
-export function createRegionSelection({ root, container, getPageView, onPin }) {
+export function createRegionSelection({ root, container, onPin }) {
   const lifetime = new AbortController();
-  let menu = null, selection = null, menuScroll = null;
+  let selection = null;
   const listen = (node, type, handler) => node.addEventListener(type, handler, { signal: lifetime.signal });
-  function closeMenu(restoreFocus = false) {
-    if (!menu) return;
-    const hadFocus = menu.contains(document.activeElement);
-    menu.remove(); menu = null; menuScroll = null;
-    if (restoreFocus && hadFocus) container.focus({ preventScroll: true });
-  }
   function cancel() {
-    closeMenu();
     const old = selection; selection = null;
     delete root.dataset.regionSelecting;
     if (!old) return;
@@ -18,11 +11,11 @@ export function createRegionSelection({ root, container, getPageView, onPin }) {
     if (old.id !== null && old.overlay.hasPointerCapture(old.id)) old.overlay.releasePointerCapture(old.id);
     container.focus({ preventScroll: true });
   }
-  function begin(view) {
+  function begin(view, onRegion = onPin) {
     cancel();
     if (!view?.canvas || !view.pdfPage) return;
     const overlay = document.createElement('div'); overlay.className = 'regionOverlay';
-    overlay.tabIndex = 0; overlay.setAttribute('aria-label', 'Draw a region to pin');
+    overlay.tabIndex = 0; overlay.setAttribute('aria-label', onRegion === onPin ? 'Draw a region to pin' : 'Draw a region to capture');
     const rectangle = document.createElement('div'); rectangle.className = 'regionRectangle'; rectangle.hidden = true;
     overlay.append(rectangle); view.div.append(overlay);
     const tools = document.createElement('div'); tools.className = 'regionTools'; tools.setAttribute('role', 'status');
@@ -71,43 +64,21 @@ export function createRegionSelection({ root, container, getPageView, onPin }) {
       const a = pdfPoint(start), b = pdfPoint(end);
       const target = { pageNumber: view.id, rotation: viewport.rotation,
         rect: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] };
-      cancel(); void onPin(target);
+      cancel(); void onRegion(target);
     }, { signal: events.signal });
     overlay.addEventListener('pointercancel', cancel, { signal: events.signal });
     overlay.addEventListener('lostpointercapture', () => { if (state.start) cancel(); }, { signal: events.signal });
   }
-  listen(container, 'contextmenu', event => {
-    // Keep the browser's Copy menu when the reader has selected text.
-    if (window.getSelection()?.toString().trim() || selection) return;
-    const page = event.target.closest('.page[data-page-number]');
-    const view = getPageView(page ? Number(page.dataset.pageNumber) - 1 : undefined);
-    if (!view?.canvas || !view.pdfPage) return;
-    event.preventDefault(); event.stopPropagation(); closeMenu();
-    menu = document.createElement('div'); menu.className = 'regionMenu'; menu.setAttribute('role', 'menu');
-    const item = document.createElement('button'); item.type = 'button'; item.textContent = 'Pin region…'; item.setAttribute('role', 'menuitem');
-    menu.append(item); root.append(menu);
-    menuScroll = [container.scrollLeft, container.scrollTop];
-    const bounds = root.getBoundingClientRect();
-    const x = event.clientX || bounds.left + 16, y = event.clientY || bounds.top + 16;
-    menu.style.left = Math.max(0, Math.min(root.clientWidth - menu.offsetWidth, x - bounds.left)) + 'px';
-    menu.style.top = Math.max(0, Math.min(root.clientHeight - menu.offsetHeight, y - bounds.top)) + 'px';
-    item.addEventListener('click', () => begin(view), { once: true }); item.focus({ preventScroll: true });
-  });
-  listen(window, 'pointerdown', event => { if (menu && !menu.contains(event.target)) closeMenu(); });
   listen(window, 'keydown', event => {
-    if (event.key === 'Escape' && (menu || selection)) { event.preventDefault(); cancel(); }
-    if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) event.preventDefault();
-    if (menu && event.key === 'Tab') closeMenu(true);
+    if (event.key === 'Escape' && selection) { event.preventDefault(); cancel(); }
   });
   listen(container, 'scroll', () => {
-    const changed = position => position && (position[0] !== container.scrollLeft || position[1] !== container.scrollTop);
-    if (selection?.start && changed(selection.scroll)) cancel();
-    else if (changed(menuScroll)) closeMenu();
+    if (selection?.start && (selection.scroll[0] !== container.scrollLeft || selection.scroll[1] !== container.scrollTop)) cancel();
   });
   listen(window, 'blur', cancel);
   const observer = new ResizeObserver(() => {
     if (selection && (container.clientWidth !== selection.width || container.clientHeight !== selection.height)) cancel();
   });
   observer.observe(container);
-  return { cancel, dispose() { cancel(); observer.disconnect(); lifetime.abort(); } };
+  return { begin, cancel, dispose() { cancel(); observer.disconnect(); lifetime.abort(); } };
 }

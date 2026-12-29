@@ -114,11 +114,11 @@ The viewer remounted; this is not a same-frame reload
 
 The probe deliberately seeds page/zoom/search on a new frame, so seeing those
 controls alone would produce a false pass. The strict frame identity assertion
-detects that remount. The uninstrumented reader starts from its defaults on a
-new frame. The SDK has no stable workspace/file identity for safe restoration;
-fingerprint-only storage would mix identical files across workspaces. Keep the
-direct-write regression failing until host lifecycle/identity support resolves
-it. No Orca modification or unsafe persistence workaround was made.
+detects that remount. The reader defaults to page 1 on a new frame. Optional
+position history uses the exact PDF bytes, so identical files share history
+across workspaces. A changed draft has a new digest. The SDK still has no
+stable workspace or file identity for restoring it after a remount. Keep the
+same-frame assertion independent of the user's history preference.
 
 A separate, fixable remount source was our build deleting/recreating all of
 dist. The build now stages outside the watched folder and compares bytes before

@@ -41,6 +41,8 @@ async function points(page, rect, number = 2) {
 async function begin(page, rect, number = 2) {
   const [a, b] = await points(page, rect, number);
   await page.mouse.click((a.x + b.x) / 2, (a.y + b.y) / 2, { button: 'right' });
+  const actions = page.getByRole('menuitem', { name: 'Page actions' });
+  if (await actions.isVisible()) await actions.click();
   await page.getByRole('menuitem', { name: 'Pin region…' }).click();
   await expect(page.locator('.regionOverlay')).toBeVisible();
 }
@@ -102,6 +104,11 @@ test('equation crops have aligned selectable text, survive zoom and placement, a
   await readyText(page, '#splitPanel');
   await expect(page.locator('#splitPanel .textLayer')).toHaveText('y = a + b x   (1)');
   expect(await selectText(page, page.locator('#splitPanel .textLayer span').first())).toContain('y = a + b x');
+  await page.locator('#splitPanel .textLayer span').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Page actions' }).click();
+  await page.getByRole('menuitem', { name: 'Select region text' }).click();
+  const selected = await page.evaluate(() => window.getSelection().toString());
+  expect(selected.trim().replace(/\s+/g, ' ')).toBe('y = a + b x (1)');
   await page.evaluate(() => window.getSelection().removeAllRanges());
   await page.locator('#zoom').selectOption('page-actual');
   await expect(page.locator('.page[data-page-number="2"] .textLayer span').filter({ hasText: 'y = a + b x' })).toBeVisible();
@@ -160,7 +167,7 @@ test('popup and pinned text select on the PDF at different zooms without an exce
   expect(errors).toEqual([]);
 });
 
-test('region selection cancels safely, rejects tiny drags, and preserves native Copy context menus', async ({ page }) => {
+test('region selection cancels safely, rejects tiny drags, and coexists with Copy', async ({ page }) => {
   const { errors } = await open(page);
   await go(page, 2); const rect = [40, 390, 230, 455];
   await begin(page, rect); await page.keyboard.press('Escape');
@@ -176,7 +183,11 @@ test('region selection cancels safely, rejects tiny drags, and preserves native 
   const text = page.locator('.page[data-page-number="2"] .textLayer span').filter({ hasText: '2 Methods' });
   await text.dblclick();
   expect(await page.evaluate(() => window.getSelection().toString())).not.toBe('');
-  await text.click({ button: 'right' }); await expect(page.getByRole('menu')).toHaveCount(0);
+  await text.click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Copy', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Page actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Pin region…' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Escape'); await page.evaluate(() => window.getSelection().removeAllRanges());
   await begin(page, rect);
   await page.evaluate(bytes => window.testHost.replace(bytes), [...makeAcademicPdf({ label: 'REPLACED' })]);
@@ -355,4 +366,72 @@ test('an image-only page can pin an edge-clamped region without text or extra wo
   const ratio = await page.locator('#splitPanel canvas').evaluate(node => node.clientWidth / node.clientHeight);
   expect(ratio).toBeCloseTo(75 / 80, 1);
   expect(page.workers()).toHaveLength(1); expect(errors).toEqual([]);
+});
+
+for (const rotation of [0, 90, 180, 270]) {
+  test(`region screenshot renders a high-resolution PNG at ${rotation} degrees`, async ({ page }) => {
+    const { errors, external } = await open(page, { rotation });
+    await page.evaluate(() => {
+      window.orca.files = { async saveAs(options) {
+        testHost.image = [options.suggestedName, options.mimeType, ...new Uint8Array(options.data).slice(0, 8)];
+        return { status: 'saved' };
+      } };
+      Object.defineProperty(navigator, 'clipboard', { value: { async write(items) {
+        testHost.type = (await items[0].getType('image/png')).type;
+      } } });
+    });
+    await go(page, 2);
+    const [a, b] = await points(page, [40, 390, 230, 455]);
+    async function capture() {
+      await page.mouse.click(a.x, a.y, { button: 'right' });
+      await page.getByRole('menuitem', { name: 'Capture region…' }).click();
+      await page.mouse.move(a.x, a.y); await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up();
+      await expect(page.locator('#captureImage')).toBeVisible();
+    }
+    await capture();
+    const snapshot = await page.locator('#captureImage').evaluate(canvas => ({
+      w: canvas.width, h: canvas.height,
+      center: [...canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data],
+      corner: [...canvas.getContext('2d').getImageData(1, 1, 1, 1).data],
+    }));
+    expect(snapshot.center).toEqual([51, 102, 153, 255]);
+    expect(snapshot.corner).toEqual([255, 255, 255, 255]);
+    expect(Math.abs(snapshot.w - (rotation % 180 ? 195 : 570))).toBeLessThan(5);
+    expect(Math.abs(snapshot.h - (rotation % 180 ? 570 : 195))).toBeLessThan(5);
+    if (rotation === 0) {
+      await page.screenshot({ path: '.orca/region-screenshot.png' });
+      await page.locator('#copyImage').click();
+      await expect.poll(() => page.evaluate(() => testHost.type)).toBe('image/png');
+      await capture();
+    }
+    await page.locator('#saveImage').click();
+    expect(await page.evaluate(() => testHost.image)).toEqual(['page-2-region.png', 'image/png', 137,80,78,71,13,10,26,10]);
+    await expect(page.locator('#splitPanel')).toBeHidden();
+    await expect.poll(() => page.locator('#captureImage').evaluate(el => el.width)).toBe(0);
+    expect(errors).toEqual([]); expect(external).toEqual([]);
+  });
+}
+
+test('a highlight created in a rotated crop aligns with the original page', async ({ page }) => {
+  const { errors } = await open(page, { rotation: 90 });
+  await go(page, 2); await crop(page, [35, 345, 300, 390]); await readyText(page, '#splitPanel');
+  const run = page.locator('#splitPanel .textLayer span').first();
+  await run.evaluate(span => {
+    const range = new Range(); range.selectNodeContents(span);
+    getSelection().removeAllRanges(); getSelection().addRange(range);
+  });
+  await run.click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Highlight…' }).click();
+  await page.getByRole('menuitem', { name: 'Methodology' }).click();
+  for (const root of ['.page[data-page-number="2"]', '#splitPanel']) {
+    const mark = page.locator(root + ' .noteMarks i').first();
+    await expect(mark).toBeVisible();
+    await expect.poll(async () => {
+      const bounds = await mark.boundingBox();
+      const line = await page.locator(root + ' .textLayer span').filter({ hasText: 'y = a + b x' }).boundingBox();
+      if (!line || !bounds) return 100;
+      return Math.max(Math.abs(line.y - bounds.y), Math.abs(line.height - bounds.height));
+    }).toBeLessThan(3);
+  }
+  expect(errors).toEqual([]);
 });

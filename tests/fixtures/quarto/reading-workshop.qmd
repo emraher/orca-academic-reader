@@ -1,0 +1,74 @@
+---
+title: "Reading tools · Practice paper"
+author: "Academic Reader · Synthetic example"
+format:
+  pdf:
+    pdf-engine: lualatex
+    number-sections: true
+    colorlinks: true
+execute:
+  enabled: false
+---
+
+# Evidence and identification
+
+This example uses an invented study and fictional references. It is designed to let you try the reader without sharing manuscript data.
+
+The estimated effect of the pilot is positive, but the timing of adoption could also explain the difference in outcomes. A convincing analysis should show that treated and untreated districts followed similar trends before the pilot began.
+
+## Reading the estimates
+
+As Table 1 shows, adding district trends changes the point estimate. See Figure 1 for the timing of the pilot and Equation (1) for the regression model.
+
+Our example follows Lee and Smith (2019). A second illustration uses a shorter observation window [2]. Both sources are made up for testing.
+
+## Try the tools
+
+- Drag across a sentence to copy it, highlight it or add a comment.
+- Hover over the table, figure and equation references above.
+- Right-click the author name to see the bibliography entry and cited passages.
+- Choose Reading options to change the paper color, trim margins or enter focus mode.
+- Turn on Referee mode in Notes, then select a sentence and choose Issue.
+
+\newpage
+
+# Research design
+
+The example uses two periods and two groups. A district is classified by whether it participated in the pilot.
+
+**Figure 1. Timing of the pilot**
+
+| District | Before | After |
+|:---------|:-------|:------|
+| A        | No pilot | Pilot |
+| B        | No pilot | No pilot |
+
+We estimate the following model.
+
+$$
+y_{it} = \alpha_i + \gamma_t + \beta D_{it} + \varepsilon_{it} \qquad (1)
+$$
+
+The coefficient of interest is the change in the treated district relative to the change in the comparison district. The notation follows Lee and Smith (2019).
+
+\newpage
+
+# Results
+
+**Table 1. Illustrative treatment effects**
+
+| Specification | Estimate | Standard error |
+|:--------------|---------:|---------------:|
+| Baseline | 0.42 | 0.08 |
+| District trends | 0.31 | 0.12 |
+| Shorter window | 0.29 | 0.15 |
+
+The estimated effect is smaller when we include district trends. The sensitivity check follows the examples in [1, 2].
+
+\newpage
+
+# References
+
+[1] Lee, A. and Smith, B. (2019). A fictional pilot evaluation. Journal of Illustrative Methods, 1, 22–34.
+
+[2] Park, L. (2021). Synthetic designs for sensitivity analysis. Example Research Notes, 2, 15–28.

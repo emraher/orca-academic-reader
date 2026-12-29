@@ -11,8 +11,8 @@ export class DocumentLoader {
   #destroying = new WeakMap();
   #cleanups = new Set();
 
-  constructor({ createTask, commit, onLoading = () => {}, onError = () => {} }) {
-    Object.assign(this, { createTask, commit, onLoading, onError });
+  constructor({ createTask, commit, prepare, onLoading = () => {}, onError = () => {} }) {
+    Object.assign(this, { createTask, commit, prepare, onLoading, onError });
   }
 
   #destroy(task) {
@@ -40,11 +40,11 @@ export class DocumentLoader {
       this.onLoading(Boolean(this.#active));
       task = this.createTask(snapshot);
       this.#pending = task;
-      const doc = await task.promise;
+      const [doc, prepared] = await Promise.all([task.promise, this.prepare?.(snapshot)]);
       await doc.getPage(1);
       if (token !== this.#generation || this.#disposed) return;
       const previous = this.#active;
-      this.commit(doc);
+      this.commit(doc, snapshot, prepared);
       this.#active = task;
       this.#pending = null;
       void this.#destroy(previous);

@@ -141,7 +141,9 @@ function findObjects(pages, repeated) {
         Math.abs(line.fontSize - following.fontSize) <= 1.5 && !caption.test(following.text)) {
         title += ' ' + following.text;
       }
-      const entry = { id: `object-${page.pageNumber}-${previous?.index ?? objects.length}`, kind, title: title.slice(0, 220), pageNumber: page.pageNumber, x: target.x, y: target.y, inferred: true };
+      const leadLength = (lead ?? explicitEquation.exec(line.text))?.[0].length;
+      const prose = Boolean(leadLength && /^\s+(?:shows?|reports?|provides?|displays?|presents?|depicts?|illustrates?|summari[sz]es?|is|was|gives?|contains?|for|in|above|below|we|the)\b/i.test(line.text.slice(leadLength)));
+      const entry = { id: `object-${page.pageNumber}-${previous?.index ?? objects.length}`, kind, label, prose, title: title.slice(0, 220), pageNumber: page.pageNumber, x: target.x, y: target.y, inferred: true };
       if (previous) objects[previous.index] = entry;
       else objects.push(entry);
       seen.set(key, { index: previous?.index ?? objects.length - 1, confidence });

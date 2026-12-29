@@ -45,11 +45,11 @@ is given to make those minified bundles traceable.
 - The SDK's EditorDocument type is identical at the two checked versions. It
   contains version/readOnly/content/fileType/ancestor, **no path, document ID or
   workspace ID**. Orca's built-in PDF viewer receives identity as privileged
-  React props unavailable to an isolated plugin. Fingerprint-only persistence
-  was removed to avoid sharing state across identical files/workspaces. Current
-  page, PDF coordinates and zoom survive replacements in the same live frame;
-  cross-tab/session persistence is deliberately deferred pending a stable host
-  identity contract. No filesystem capability is justified to work around this.
+  React props unavailable to an isolated plugin. Current page, PDF coordinates
+  and zoom survive replacements in the same live frame. The reader now offers
+  opt-in history for exact PDF bytes. Identical copies share a position across
+  workspaces. Restoration after both a remount and a change to the PDF remains
+  deferred pending a stable host identity contract.
 - `priority: option` is intentional: offer the view toggle, don't silently change
   a user's default editor. At v1.4.302 the selection code matches `.pdf`, exposes
   bytes editors only when `byteSource` exists, and dispatches a selected bytes
@@ -130,5 +130,5 @@ The remaining integration issue is direct Quarto output remounting the host's
 editor frame. Five atomic publications preserve the frame and reading state;
 direct publication fails on its first replacement. This confirms why privileged
 native-viewer persistence cannot be copied into our isolated SDK boundary. Keep
-the failure reproducible and defer cross-frame state until the host provides a
-safe identity/lifecycle contract.
+the failure reproducible and defer automatic restoration across changed PDFs
+in new frames until the host supplies stable identity.

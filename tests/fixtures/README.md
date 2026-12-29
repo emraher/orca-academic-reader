@@ -9,8 +9,16 @@ lines are vector primitives. This is not a complex typesetting fidelity corpus.
 `academic.mjs` produces an original four-page MIT synthetic PDF with nested
 sections, linked citations/footnotes, an unavailable destination, caption-led
 figures/tables, a numbered equation and controlled search text. Options remove
-bookmarks/text or put sections on shared boundary pages. No journal or private
+bookmarks/text, put sections on shared boundary pages or add unlinked object
+mentions, numbered and author–year citations and a wrapped reference. A revision
+option moves a sentence from page 1 to page 3. A title option supplies PDF
+metadata for testing saved notes across revisions. No journal or private
 manuscript content is included.
+
+`quarto/reading-workshop.qmd` is a four-page practice paper with fictional
+research, citations, and a bibliography. Use Quarto with LuaLaTeX to render
+it as a PDF for manual checks of unlinked previews, citation backlinks,
+reading options and referee reports. It executes no code.
 
 `encrypted.pdf.hex` stores the exact bytes of a PDF generated from
 `makePdf({pages:1, outline:false})` using

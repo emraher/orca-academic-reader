@@ -20,14 +20,19 @@ Individual commands are `npm run build`, `npm run validate`, `npm test` and
 `npm run test:browser`. Build before the other checks: they inspect or serve
 `dist/`. GitHub Actions runs the full check on Node 24 / Ubuntu.
 
-## Current coverage (2026-12-10)
+## Current coverage (2026-12-30)
 
-**35 Node tests and 56 browser tests** pass locally on macOS 15.7.3 / Apple
-Silicon, Node 26.12.1, Chrome 157.0.8103.52 and Playwright 1.65.2.
+**47 Node tests and 95 browser tests** pass locally on macOS 27.2.1 / Apple
+Silicon, Node 26.15.0, Chrome 159.0.8154.59 and Playwright 1.65.2.
 
 Node tests cover byte validation, replacement cancellation/failure recovery,
 coordinate history, academic text analysis, preview destination validation,
-search excerpts/ranges/selection and distribution assets/licences. An unchanged
+search excerpts/ranges/selection and distribution assets/licences. They also
+exercise line breaks and hyphen repair, prompt context, note grouping and
+escaping Markdown and Quarto syntax inside source material. Reference tests
+cover ambiguous matches, joint authors, year suffixes, wrapped citations,
+numeric groups and ranges. Margin tests cover edge marks and blank pages.
+Report tests verify that private notes are excluded. An unchanged
 rebuild preserves watched files and directories so it does not remount Orca.
 Every converted CMap is compared with its upstream mappings, and all 14 font
 programs must survive WOFF packaging byte for byte. The package check rejects
@@ -63,6 +68,38 @@ against synthetic fixtures and the documented Orca binary API mock. They cover:
   cancellation and return to whole-page reading.
 - Selectable PDF text in popups and pinned pages/regions, crop-excluded text
   removal, zoom/placement alignment and late text extraction after replacement.
+- Right-click and keyboard menus, word selection through links and highlights,
+  dragged passages, page and region selection, cross-page quotes, chat prompts,
+  local search and placement in a short dark window. Mock clipboard and Orca
+  shell calls exercise copy fallback, URL encoding for Google and Scholar,
+  cancellation and refusal without sending any queries or touching the system
+  clipboard.
+- Clean and Markdown copy, editable prompts with optional context, hover
+  previews and focus, document changes, and a 360-pixel reader pane.
+- Floating selection actions in main and pinned views, including dismissal
+  with Escape, the full menu and the option to turn off the toolbar.
+- Custom menu order and visibility, one-click highlighting with the last
+  category, double-click zoom on a graphic and text selection on words.
+- Explicit citekey input, citation preview, simulated clipboard copy and
+  clearing the key when the PDF changes. A separate Quarto render resolved
+  single-page and page-range citations against a synthetic bibliography.
+- Hover and pinning for unlinked objects, citation lookup and backlinks,
+  reference search, copy and Scholar requests through the mock host.
+- Margin detection on regular and rotated pages, fit restoration, replacement
+  cleanup, paper colors and focus mode.
+- Referee categories, requested changes, opt-in reload, reclassification and
+  export to Markdown and Quarto with ordinary notes excluded.
+- PNG capture at four rotations with pixel checks. A rotated region can also
+  supply a text highlight that lines up on the main page.
+- Categorized highlights across pages and views, comments, filtering, undo,
+  named bookmarks, jumps, opt-in storage, conflicting edits in two tabs,
+  storage failures and isolation between PDF versions.
+- Exact-copy page, zoom and scroll restoration, clearing positions across
+  tabs, moving a comment to another page with fresh highlight coordinates,
+  duplicate detection and review of saved notes after reopening a revised PDF.
+- Markdown and Quarto exports through a mock Save As dialog. The local check
+  also rendered the generated `.qmd` to HTML with Quarto 1.11.9 and verified
+  the quotation, comment and bookmark.
 - Space-drag panning across all three views, text input preservation, suppressed
   link activation while panning, window-blur cleanup and ordinary selection
   afterward. Coverage includes dragging after a zoom button retains focus and
@@ -99,10 +136,36 @@ records the separate installed-host evidence and Quarto reload reproduction.
 The minimal design also has inspected light/dark browser captures and an
 installed-host light capture under ignored `.orca/minimal-reader*.png`.
 
+On 2026-12-30, Orca 1.4.323 validated and checked the development build.
+Desktop captures showed both a synthetic PDF and a locally rendered four-page
+Quarto fixture in dark mode. Some captures returned before the page text
+appeared, so inspect the image even when the CLI reports success. The
+360-pixel capture showed the full toolbar and page content. The desktop app
+was visible, so the CLI refused simulated input. Interactive coverage came
+from Chrome. The development folder was unloaded after those initial checks.
+
+The later reading and referee tools were checked with the development folder
+loaded again. The desktop capture showed the toolbar and the first page of
+`tests/fixtures/quarto/reading-workshop.qmd` rendered as a PDF. Local Chrome
+also previewed Table 1, Figure 1, Equation (1) and the author–year citation
+on this paper and found three backlinks for the first reference. Quarto
+1.11.9 rendered a generated referee report to HTML.
+
+The local Chrome checks also used a [76-page difference-in-differences
+guide](https://arxiv.org/abs/2503.13323) and a [two-column crop economics
+paper](https://www.nature.com/articles/s41467-020-18725-w). Across seven
+sampled pages the reader rendered text and showed the selection toolbar when
+double-clicking words. Both PDFs reopened at the saved page and fit-width zoom
+with zero measured vertical drift in the same-size window. Search, inferred
+navigation and margin trimming ran with one worker per reader and no external
+requests. The PDFs are outside the test suite and are not distributed.
+
 ## Remaining acceptance work
 
-- Exercise OS clipboard copy, host shortcut conflicts, full keyboard navigation,
-  desktop nested links/history and repeated opening/closing.
+- Exercise OS clipboard copy, native Save As, local note storage in the
+  isolated desktop frame, Orca's external search confirmation and browser
+  launch, host shortcut conflicts, full keyboard navigation, desktop nested
+  links/history and repeated opening/closing.
 - Expand complex-font/image/decoder, oversized-host and large-document coverage;
   measure memory and render performance. Worker counts are not memory profiles.
 - Test Intel and SSH/paired hosts separately; browser fallback is excluded.
@@ -110,5 +173,5 @@ installed-host light capture under ignored `.orca/minimal-reader*.png`.
   The optional atomic render command has separate desktop evidence.
 
 Object/heading heuristics do not establish accuracy on arbitrary journal layouts.
-Section search uses whole pages. There is no OCR, password entry or cross-session
-state restoration; those are not implied by passing fixtures.
+Section search uses whole pages. OCR and password entry remain unsupported.
+Position history is opt-in and only works with identical PDF bytes across sessions.

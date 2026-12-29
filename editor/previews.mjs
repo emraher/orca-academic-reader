@@ -40,7 +40,14 @@ export async function resolvePreviewDestination(doc, destination) {
   return { pageNumber: index + 1, left, top, destination };
 }
 
-export function createPreviews({ peekRoot, splitRoot, TextLayer, onNavigate = () => {}, onError = () => {} }) {
+export function cropBounds(view, region) {
+  if (!region) return { x: 0, y: 0, width: view.width, height: view.height };
+  const [x1, y1] = view.convertToViewportPoint(region[0], region[1]);
+  const [x2, y2] = view.convertToViewportPoint(region[2], region[3]);
+  return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+}
+
+export function createPreviews({ peekRoot, splitRoot, TextLayer, onNavigate = () => {}, onTextLayer = () => {}, onError = () => {} }) {
   let doc = null, epoch = 0, disposed = false;
   const lifetime = new AbortController();
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime.signal });
@@ -259,13 +266,7 @@ export function createPreviews({ peekRoot, splitRoot, TextLayer, onNavigate = ()
         region = target.rect.map((value, i) => Math.max(page.view[i % 2], Math.min(page.view[i % 2 + 2], value)));
         if (region[2] <= region[0] || region[3] <= region[1]) throw new Error('The selected region is outside this page.');
       }
-      function crop(view) {
-        if (!region) return { x: 0, y: 0, width: view.width, height: view.height };
-        const [x1, y1] = view.convertToViewportPoint(region[0], region[1]);
-        const [x2, y2] = view.convertToViewportPoint(region[2], region[3]);
-        return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
-      }
-      const base = crop(page.getViewport({ scale: 1, rotation }));
+      const base = cropBounds(page.getViewport({ scale: 1, rotation }), region);
       const available = Math.max(100, state.viewport.clientWidth || state.root.clientWidth || 360);
       const height = Math.max(1, state.viewport.clientHeight + state.message.offsetHeight);
       const fitWidth = (available - 16) / base.width;
@@ -274,11 +275,13 @@ export function createPreviews({ peekRoot, splitRoot, TextLayer, onNavigate = ()
       else if (typeof state.zoom === 'number') scale = state.zoom * CSS_UNITS;
       // Fit-page may need a small scale after the divider shortens the viewport.
       scale = Math.max(.01, scale);
-      const viewport = page.getViewport({ scale, rotation }), bounds = crop(viewport);
+      const viewport = page.getViewport({ scale, rotation }), bounds = cropBounds(viewport, region);
       const ratio = Math.min(2, window.devicePixelRatio || 1,
         8192 / Math.max(1, bounds.width), 8192 / Math.max(1, bounds.height),
         Math.sqrt(MAX_PIXELS / Math.max(1, bounds.width * bounds.height)));
       const surface = element('div', 'previewSurface');
+      surface.dataset.pageNumber = target.pageNumber;
+      surface.toggleAttribute('data-region', !!region);
       surface.style.width = bounds.width + 'px'; surface.style.height = bounds.height + 'px';
       surface.style.setProperty('--total-scale-factor', viewport.scale * viewport.userUnit);
       surface.style.setProperty('--scale-round-x', '1px'); surface.style.setProperty('--scale-round-y', '1px');
@@ -330,6 +333,7 @@ export function createPreviews({ peekRoot, splitRoot, TextLayer, onNavigate = ()
       const text = await page.getTextContent();
       if (!live()) return;
       const offset = element('div', 'previewTextOffset');
+      offset.style.width = viewport.width + 'px'; offset.style.height = viewport.height + 'px';
       offset.style.left = -bounds.x + 'px'; offset.style.top = -bounds.y + 'px';
       const layer = element('div', 'textLayer'); layer.style.visibility = 'hidden';
       offset.append(layer); surface.append(offset);
@@ -349,19 +353,21 @@ export function createPreviews({ peekRoot, splitRoot, TextLayer, onNavigate = ()
       }
       layer.style.visibility = '';
       layer.dataset.ready = 'true';
+      onTextLayer(layer);
     } catch (error) {
       if (live() && error.name !== 'AbortException') onError(error);
     }
   }
 
-  async function openPeek(destination) {
+  async function openPeek(destination, { focus = true, title = 'Reference preview' } = {}) {
     if (!doc || disposed) return false;
     const snapshot = doc, documentEpoch = epoch;
     show(peekPane); cancel(peekPane);
+    peekPane.heading.textContent = title;
     peekPane.target = null;
     const token = peekPane.token;
     pageLabel.textContent = '';
-    closePeekButton.focus({ preventScroll: true });
+    if (focus) closePeekButton.focus({ preventScroll: true });
     try {
       const target = await resolvePreviewDestination(snapshot, destination);
       if (disposed || snapshot !== doc || documentEpoch !== epoch || token !== peekPane.token || peekPane.root.hidden) return false;
