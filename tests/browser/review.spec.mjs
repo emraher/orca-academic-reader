@@ -118,8 +118,10 @@ test('auto-crop preserves selection, restores fit and supports paper colors and 
   await page.locator('#trimMargins').check();
   await expect(sheet).toHaveClass(/trimmed/);
   await expect.poll(async () => (await sheet.boundingBox()).width).toBeGreaterThan(width);
-  await expect(run(page, 'Introduction')).toBeInViewport({ ratio: 1 });
-  await expect(run(page, 'Footnote 1.')).toBeInViewport({ ratio: 1 });
+  // Chromium on Linux can report 0.99999988 for fully visible scaled text.
+  const fullText = { ratio: 1 - 1e-6 };
+  await expect(run(page, 'Introduction')).toBeInViewport(fullText);
+  await expect(run(page, 'Footnote 1.')).toBeInViewport(fullText);
   await page.screenshot({ path: '.orca/reading-options.png' });
   await page.locator('#enterFocus').click();
   await expect(page.locator('.readerToolbar')).toBeHidden();
