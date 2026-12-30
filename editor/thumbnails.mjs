@@ -54,24 +54,34 @@ export function createThumbnails({ root, container, doc, onJump }) {
     }
     pump();
   }, { root, rootMargin: '180px' });
-  const fragment = document.createDocumentFragment();
-  for (let p = 1; p <= doc.numPages; p++) {
-    const button = document.createElement('button');
-    button.dataset.page = String(p); button.textContent = 'Page ' + p;
-    button.onclick = () => onJump(p);
-    fragment.append(button); buttons.push(button);
+  let selected = 1;
+  function populate() {
+    if (buttons.length || container.hidden || root.hidden) return;
+    const fragment = document.createDocumentFragment();
+    for (let p = 1; p <= doc.numPages; p++) {
+      const button = document.createElement('button');
+      button.dataset.page = String(p); button.textContent = 'Page ' + p;
+      button.onclick = () => onJump(p);
+      fragment.append(button); buttons.push(button);
+    }
+    buttons[selected - 1]?.setAttribute('aria-current', 'page');
+    container.replaceChildren(fragment);
+    for (const button of buttons) observer.observe(button);
+    visibility.disconnect();
   }
-  container.replaceChildren(fragment);
-  for (const button of buttons) observer.observe(button);
+  // Most readers never open Pages. Defer its DOM and observers until then.
+  const visibility = new MutationObserver(populate);
+  for (const panel of [root, container]) visibility.observe(panel, { attributeFilter: ['hidden'] });
+  populate();
   return {
     select(page) {
-      for (const button of buttons) {
-        if (Number(button.dataset.page) === page) button.setAttribute('aria-current', 'page');
-        else button.removeAttribute('aria-current');
-      }
+      if (selected === page) return;
+      buttons[selected - 1]?.removeAttribute('aria-current');
+      selected = page;
+      buttons[selected - 1]?.setAttribute('aria-current', 'page');
     },
     dispose() {
-      disposed = true; observer.disconnect(); visible.clear();
+      disposed = true; visibility.disconnect(); observer.disconnect(); visible.clear();
       for (const button of entries.keys()) evict(button);
       container.replaceChildren();
     },

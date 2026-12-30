@@ -72,12 +72,34 @@ export function createNotes({ reveal, onJump, onExport, currentPage, feedback, s
     for (const layer of document.querySelectorAll('#readingWorkspace .textLayer')) paint(layer);
   }
   function storageStatus(text) { $('noteStorage').textContent = text; }
+  function conflict() {
+    persist.checked = false; persist.disabled = true;
+    storageStatus('Saved notes changed in another tab. Export your changes before closing.');
+  }
+  function offerSavedNotes() {
+    persist.checked = false; persist.disabled = true; load.hidden = false;
+    storageStatus('A local copy exists for these exact PDF bytes.');
+  }
+  // Other readers can save or delete this copy while this tab is idle.
+  // Never replace the open notebook or reveal its contents on a storage event.
+  window.addEventListener('storage', event => {
+    if (!book?.key || (event.key !== null && event.key !== book.key)) return;
+    try {
+      const raw = localStorage.getItem(book.key);
+      if (book.saved !== null) {
+        if (book.saved !== raw) conflict();
+      } else if (raw !== null) offerSavedNotes();
+      else if (!load.hidden) {
+        load.hidden = true; persist.disabled = false;
+        storageStatus('Session only. Export before closing.');
+      }
+    } catch { storageStatus('Local storage unavailable. Export before closing.'); }
+  }, { signal });
   function store() {
     if (!persist.checked || !book.key) return;
     try {
       if (localStorage.getItem(book.key) !== book.saved) {
-        persist.checked = false; persist.disabled = true;
-        storageStatus('Saved notes changed in another tab. Export your changes before closing.');
+        conflict();
         return;
       }
       const value = book.notes.length ? JSON.stringify(book.notes) : null;
@@ -266,9 +288,9 @@ export function createNotes({ reveal, onJump, onExport, currentPage, feedback, s
       if (!key) throw Error();
       const raw = localStorage.getItem(key);
       if (book.saved === null && raw !== null) {
-        load.hidden = false; storageStatus('A local copy exists for these exact PDF bytes.');
+        offerSavedNotes();
       } else if (book.saved !== raw) {
-        storageStatus('Saved notes changed in another tab. Export your changes before closing.');
+        conflict();
       } else {
         persist.disabled = false;
         if (prior?.autosave) { persist.checked = true; store(); }

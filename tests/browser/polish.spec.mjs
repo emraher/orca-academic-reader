@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { chromium, test, expect } from '@playwright/test';
 import { makeAcademicPdf } from '../fixtures/academic.mjs';
 import { copied, item, firstLayer, open } from './reading-host.mjs';
 
@@ -26,6 +26,51 @@ async function addNote(page) {
   await page.locator('.noteActions').getByText('Done').click();
 }
 
+test('opted-in page, zoom, comment and highlight survive a full browser restart', async ({ baseURL }, testInfo) => {
+  const profile = testInfo.outputPath('reader-profile');
+  const start = () => chromium.launchPersistentContext(profile, {
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, baseURL,
+    viewport: { width: 1100, height: 800 },
+  });
+  const seed = await start();
+  let offset;
+  try {
+    const page = seed.pages()[0];
+    const errors = await open(page);
+    await addNote(page);
+    await page.locator('#persistNotes').check();
+    await page.locator('#sidebarClose').click();
+    await page.locator('#readingOptions').click();
+    await page.locator('#remember').check();
+    await page.keyboard.press('Escape');
+    await page.locator('#zoom').selectOption('page-width');
+    await go(page, 3);
+    // Closing a persistent context can kill the renderer without pagehide.
+    // Let Chrome deliver the actual scroll, then immediately exit the process.
+    offset = await page.locator('#viewerContainer').evaluate(el => new Promise(resolve => {
+      el.addEventListener('scrollend', () => resolve(el.scrollTop), { once: true });
+      el.scrollTop += 133;
+    }));
+    expect(errors).toEqual([]);
+  } finally { await seed.close(); }
+  const reopened = await start();
+  try {
+    const page = reopened.pages()[0];
+    const errors = await open(page, {}, 3);
+    await expect(page.locator('#page')).toHaveValue('3');
+    await expect(page.locator('#zoom')).toHaveValue('page-width');
+    await expect.poll(async () => Math.abs(await page.locator('#viewerContainer').evaluate(p => p.scrollTop) - offset)).toBeLessThan(3);
+    await notes(page);
+    await expect(page.locator('.noteCard')).toHaveCount(0);
+    await page.locator('#loadNotes').click();
+    await expect(page.locator('.noteCard')).toContainText('Check the estimate.');
+    await page.locator('.noteJump').click();
+    await expect(page.locator('#page')).toHaveValue('1');
+    await expect(page.locator('.noteMarks i')).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally { await reopened.close(); }
+});
+
 test('only identical PDFs resume page, zoom and scroll after opt-in, and turning it off clears history', async ({ page, context }) => {
   const errors = await open(page);
   await page.locator('#readingOptions').click(); await page.locator('#remember').check();
@@ -50,6 +95,60 @@ test('only identical PDFs resume page, zoom and scroll after opt-in, and turning
   await expect(page.locator('#page')).toHaveValue('1');
   expect(await page.evaluate(() => localStorage.getItem('reader.positions.v1'))).toBeNull();
   expect(errors).toEqual([]);
+});
+
+test('closing before the next scroll frame captures the last movement without stale tab writes', async ({ page, context }) => {
+  const errors = await open(page);
+  await page.locator('#readingOptions').click();
+  await page.locator('#remember').check();
+  await page.keyboard.press('Escape');
+  await page.locator('#zoom').selectOption('page-width');
+  await go(page, 2);
+  const history = () => page.evaluate(() => JSON.parse(localStorage.getItem('reader.positions.v1'))[0]);
+  await expect.poll(async () => (await history()).page).toBe(2);
+  const before = await history();
+  const offset = await page.locator('#viewerContainer').evaluate(pane => {
+    pane.scrollTop += 149;
+    const top = pane.scrollTop;
+    // Simulate a host discarding the frame synchronously, before a scroll event.
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    return top;
+  });
+  expect((await history()).top).toBeLessThan(before.top);
+  await page.reload();
+  await expect(page.locator('#page')).toHaveValue('2');
+  await expect.poll(async () => Math.abs(await page.locator('#viewerContainer').evaluate(p => p.scrollTop) - offset)).toBeLessThan(3);
+  const other = await context.newPage();
+  const otherErrors = await open(other, {}, 2);
+  await go(other, 4);
+  await expect.poll(async () => (await history()).page).toBe(4);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  expect((await history()).page).toBe(4);
+  expect([...errors, ...otherErrors]).toEqual([]);
+});
+
+test('new and deleted local notes update an idle tab without exposing text or overwriting edits', async ({ page, context }) => {
+  const errors = await open(page);
+  const other = await context.newPage();
+  const otherErrors = await open(other);
+  await notes(other);
+  await addNote(page);
+  await page.locator('#persistNotes').check();
+  await expect(other.locator('#loadNotes')).toBeVisible();
+  await expect(other.locator('.noteCard, .noteMarks')).toHaveCount(0);
+  await expect(other.locator('#persistNotes')).toBeDisabled();
+  await page.locator('.noteActions').getByText('Remove').click();
+  await expect(other.locator('#loadNotes')).toBeHidden();
+  await expect(other.locator('#persistNotes')).toBeEnabled();
+  await addNote(page);
+  await other.locator('#loadNotes').click();
+  await expect(other.locator('.noteMarks i')).toBeVisible();
+  await page.locator('.noteActions').getByText('Edit').click();
+  await page.locator('.noteCard textarea').fill('Change from the first tab');
+  await expect(other.locator('#noteStorage')).toContainText('changed in another tab');
+  await expect(other.locator('#persistNotes')).toBeDisabled();
+  await expect(other.locator('.noteCard')).toContainText('Check the estimate.');
+  expect([...errors, ...otherErrors]).toEqual([]);
 });
 
 test('lean toolbar, menu visibility, order, paper color and last-used highlight survive a reload', async ({ page }) => {

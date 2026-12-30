@@ -6,6 +6,10 @@ URI links, text-free vector pages and a zero-page document. No private files or
 third-party PDF content are used. The equation is ASCII, and the rectangles/table
 lines are vector primitives. This is not a complex typesetting fidelity corpus.
 
+The `tables: true` option creates a synthetic appendix with 48 groups and
+eight estimates per row, each in a separate text run. The benchmark uses
+240 pages. No source data or third-party papers are needed.
+
 `academic.mjs` produces an original four-page MIT synthetic PDF with nested
 sections, linked citations/footnotes, an unavailable destination, caption-led
 figures/tables, a numbered equation and controlled search text. Options remove

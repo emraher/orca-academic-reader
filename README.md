@@ -123,6 +123,8 @@ isolated reader. Identical PDF bytes share a saved set within that storage.
 In a new tab, use **Load saved notes** to bring that set into view. Switching
 off autosave leaves the last saved copy intact. To clear it, remove all notes
 with autosave on. Uninstalling the plugin or clearing its data can erase notes.
+If a second tab changes your saved notes, the reader keeps your current edits
+in memory and pauses autosave. Export your edits before closing that tab.
 A changed PDF has its own set. When the same editor stays open, **Export
 previous PDF notes…** lets you recover the preceding set after a reload.
 

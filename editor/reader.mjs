@@ -19,7 +19,7 @@ import { createFindController } from './search.mjs';
 import { ReaderBinaryDataFactory } from './font-data.mjs';
 
 globalThis.pdfjsLib = pdfjs;
-const { EventBus, PDFLinkService, PDFFindController, PDFViewer } = await import('./vendor/web/pdf_viewer.mjs');
+const { EventBus, PDFLinkService, PDFFindController, PDFViewer, RenderingStates } = await import('./vendor/web/pdf_viewer.mjs');
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/build/pdf.worker.mjs', import.meta.url).href;
 const $ = id => document.getElementById(id);
 const asset = path => new URL('./vendor/' + path, import.meta.url).href;
@@ -46,7 +46,7 @@ const viewer = new PDFViewer({
 link.setViewer(viewer);
 const preferences = createPreferences();
 const memory = createPositionMemory({ preferences, signal: lifetime.signal,
-  getPosition: () => ready ? position() : null });
+  getPosition: () => ready && viewer.container.clientHeight ? position() : null });
 const previews = createPreviews({ peekRoot: $('peekPanel'), splitRoot: $('splitPanel'), TextLayer: pdfjs.TextLayer,
   onTextLayer: layer => notes.paint(layer),
   onNavigate: dest => navigateDestination(dest).catch(error => status(error.message)) });
@@ -273,15 +273,44 @@ function showCount(event) {
 }
 bus.on('pagechanging', () => { detailView = null; refresh(); });
 bus.on('scalechanging', () => { detailView = null; refresh(); });
-bus.on('updateviewarea', () => {
+bus.on('updateviewarea', ({ location }) => {
   if (!ready) return;
-  navigation.setPage(viewer.currentPageNumber, position().top);
+  const page = viewer.currentPageNumber;
+  navigation.setPage(page, location.pageNumber === page ? location.top : position().top);
   memory.changed();
 });
 bus.on('updatefindmatchescount', showCount);
 bus.on('updatefindcontrolstate', showCount);
+// PDF.js bounds the number of cached pages. At high DPI a single page can
+// still be tens of MiB. Keep full resolution and release distant pages first.
+function trimPageCache() {
+  const pages = [...viewer.getCachedPageViews()].filter(view => view.canvas);
+  const pixels = view => view.canvas.width * view.canvas.height;
+  const budget = 32 * 1024 * 1024; // 128 MiB of RGBA pixels, excluding detail layers.
+  let total = pages.reduce((sum, view) => sum + pixels(view), 0);
+  if (total <= budget) return;
+  const pane = viewer.container.getBoundingClientRect();
+  const keep = new Set([viewer.currentPageNumber]);
+  for (const view of pages) {
+    const box = view.div.getBoundingClientRect();
+    if (box.bottom > pane.top && box.top < pane.bottom) {
+      // Preserve the next page PDF.js pre-renders in either scroll direction.
+      keep.add(view.id - 1).add(view.id).add(view.id + 1);
+    }
+  }
+  const selection = getSelection();
+  pages.sort((a, b) => Math.abs(b.id - viewer.currentPageNumber) - Math.abs(a.id - viewer.currentPageNumber));
+  for (const view of pages) {
+    if (total <= budget) break;
+    if (view.renderingState !== RenderingStates.FINISHED || keep.has(view.id) ||
+        (!selection.isCollapsed && selection.containsNode(view.div, true))) continue;
+    total -= pixels(view);
+    view.destroy();
+  }
+}
 bus.on('pagerendered', event => {
   if (event.error) status('This page could not be rendered: ' + event.error.message);
+  else if (ready && !event.cssTransform && event.source.div.isConnected) trimPageCache();
 });
 $('page').addEventListener('change', () => { jump($('page').value); $('page').value = viewer.currentPageNumber; });
 $('page').addEventListener('keydown', e => {
@@ -380,6 +409,7 @@ const loader = new DocumentLoader({
 });
 let subscription;
 function dispose() {
+  if (ready && preferences.state.remember && viewer.container.clientHeight) viewer.update();
   memory.flush();
   subscription?.dispose(); subscription = null;
   clearTimeout(searchTimer);

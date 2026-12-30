@@ -22,7 +22,7 @@ Individual commands are `npm run build`, `npm run validate`, `npm test` and
 
 ## Current coverage (2026-12-30)
 
-**47 Node tests and 95 browser tests** pass locally on macOS 27.2.1 / Apple
+**47 Node tests and 99 browser tests** pass locally on macOS 27.2.1 / Apple
 Silicon, Node 26.15.0, Chrome 159.0.8154.59 and Playwright 1.65.2.
 
 Node tests cover byte validation, replacement cancellation/failure recovery,
@@ -97,6 +97,12 @@ against synthetic fixtures and the documented Orca binary API mock. They cover:
 - Exact-copy page, zoom and scroll restoration, clearing positions across
   tabs, moving a comment to another page with fresh highlight coordinates,
   duplicate detection and review of saved notes after reopening a revised PDF.
+- A full Chromium process restart with a temporary profile, closing before
+  the last scroll frame and closing a stale tab after reading elsewhere.
+  Adding and removing a saved set updates the other tab's load option without
+  revealing the notes. Conflicting edits pause autosave.
+- Opening Pages after navigation, releasing distant canvases at high pixel
+  density and repainting an aligned highlight on a table after eviction.
 - Markdown and Quarto exports through a mock Save As dialog. The local check
   also rendered the generated `.qmd` to HTML with Quarto 1.11.9 and verified
   the quotation, comment and bookmark.
@@ -160,14 +166,59 @@ with zero measured vertical drift in the same-size window. Search, inferred
 navigation and margin trimming ran with one worker per reader and no external
 requests. The PDFs are outside the test suite and are not distributed.
 
+## Restart and performance checks
+
+On Orca 1.4.323 a temporary profile loaded a test copy of the built reader.
+A test-only script used the reader controls to highlight a table row, add a
+comment, enable local autosave and position history, and set the view. After
+quitting that instance and opening the same synthetic PDF in a new Orca
+process, the reader returned to page 183 at 100% zoom, 160 pixels into the
+page. Notes stayed hidden until **Load saved notes** was selected. The comment
+and category matched and the highlight's top-left corner was within 1.2 CSS
+pixels of the text. The PDF checksum was unchanged.
+
+Run the local scrolling benchmark from the repository root with Playwright's
+Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` as above.
+
+```sh
+npm run build
+node tests/benchmark.mjs
+```
+
+The benchmark uses a 1152 × 820 viewport, 2× device scale and fit-width zoom.
+It scrolls through the first and last parts of a 240-page appendix in two
+200-frame runs. It then replaces the PDF three times. To check a long local
+paper with embedded text, pass its path as the first argument. The test host
+serves the reader on loopback and intercepts the fixture request locally.
+
+Canvas estimates use the pixel dimensions of the main viewer canvases at
+four bytes per pixel. The script reports the JavaScript heap separately after
+garbage collection. Total process and GPU memory were not measured.
+The reader aims for 128 MiB of main page pixels. Visible pages, neighboring
+pages and active text selections take priority over this target.
+
+The same benchmark ran against v0.2.0 and the local changes on the Mac above.
+Each row shows the retained main canvas pixels after scrolling. Measurements
+were identical at both stopping points for each build and paper.
+
+| PDF | Runs per build | v0.2.0 | Local build |
+| --- | ---: | ---: | ---: |
+| Synthetic 240-page appendix | 3 | 301.6 MiB | 120.6 MiB |
+| 76-page difference-in-differences guide | 1 | 244.2 MiB | 122.1 MiB |
+
+The 95th percentile frame interval was 16.7–16.8 ms across both builds.
+No measured interval exceeded 50 ms. After reaching page 236 the median
+JavaScript heap was 7.6 MiB before and 6.7 MiB after the changes. Each
+replacement settled with one PDF worker. These results cover the specified
+Chrome workload. Desktop restart checks were performed separately in Orca.
+
 ## Remaining acceptance work
 
-- Exercise OS clipboard copy, native Save As, local note storage in the
-  isolated desktop frame, Orca's external search confirmation and browser
+- Exercise OS clipboard copy, native Save As, Orca's external search confirmation and browser
   launch, host shortcut conflicts, full keyboard navigation, desktop nested
   links/history and repeated opening/closing.
-- Expand complex-font/image/decoder, oversized-host and large-document coverage;
-  measure memory and render performance. Worker counts are not memory profiles.
+- Extend the scrolling measurements to image-heavy scans and mixed page sizes.
+  Profile the full desktop process and GPU memory on these inputs.
 - Test Intel and SSH/paired hosts separately; browser fallback is excluded.
 - Keep direct Quarto writes documented as an Orca 1.4.304 remount limitation.
   The optional atomic render command has separate desktop evidence.

@@ -6,7 +6,7 @@ const selection = page => page.evaluate(() => getSelection().toString());
 const copied = page => page.evaluate(() => window.testHost.copied);
 const firstLayer = '.page[data-page-number="1"] .textLayer';
 
-async function open(page, options) {
+async function open(page, options, startPage = 1) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => {
@@ -32,7 +32,7 @@ async function open(page, options) {
     };
   }, [...makeAcademicPdf(options)]);
   await page.goto('/editor/index.html');
-  await expect(page.locator(firstLayer + ' span').first()).toBeVisible();
+  await expect(page.locator('#viewer .page').nth(startPage - 1).locator('.textLayer span').first()).toBeVisible();
   return errors;
 }
 

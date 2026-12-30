@@ -134,6 +134,7 @@ test('thumbnail canvases are lazy and evicted when scrolled away', async ({ page
   const { errors } = await openReader(page, makePdf({ pages: 40, outline: false }));
   await expect(page.locator('#status')).toContainText('Read only');
   await expect(page.locator('#thumbs canvas')).toHaveCount(0);
+  await expect(page.locator('#thumbs button')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pages', exact: true }).click();
   await expect(page.locator('#thumbs button').first().locator('canvas')).toBeAttached();
   expect(await page.locator('#thumbs canvas').count()).toBeLessThan(15);
@@ -144,6 +145,43 @@ test('thumbnail canvases are lazy and evicted when scrolled away', async ({ page
   await page.getByRole('button', { name: 'Outline', exact: true }).click();
   await expect(page.locator('#thumbs canvas')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test.describe('high-density displays', () => {
+  test.use({ deviceScaleFactor: 2 });
+  test('large canvases are released and returning to a table repaints its highlight', async ({ page }) => {
+    const { errors } = await openReader(page, makePdf({ pages: 18, tables: true, outline: false }));
+    await page.locator('#sidebarClose').click();
+    await page.locator('#zoom').selectOption('page-width');
+    const row = page.locator('#viewer .page').first().locator('.textLayer span').filter({ hasText: /^Group 11$/ });
+    await row.evaluate(node => {
+      const range = new Range(); range.selectNodeContents(node);
+      getSelection().removeAllRanges(); getSelection().addRange(range);
+    });
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Highlight…' }).click();
+    await page.getByRole('menuitem', { name: 'Methodology' }).click();
+    await page.locator('#sidebarClose').click();
+    await expect(page.locator('#viewer .noteMarks i')).toBeVisible();
+    for (const number of [3, 5, 7, 9, 11, 13]) {
+      await page.locator('#page').fill(String(number));
+      await page.locator('#page').press('Enter');
+      await expect(page.locator('#viewer .page').nth(number - 1).locator('.textLayer span').first()).toBeVisible();
+    }
+    await expect(page.locator('#viewer .page').first().locator('canvas')).toHaveCount(0);
+    const canvases = page.locator('#viewer canvas');
+    await expect.poll(() => canvases.evaluateAll(nodes => nodes.reduce((n, c) => n + c.width * c.height, 0)))
+      .toBeLessThanOrEqual(32 * 1024 ** 2);
+    await page.locator('#sidebarToggle').click();
+    await page.locator('#thumbTab').click();
+    await expect(page.locator('#thumbs [aria-current=page]')).toHaveText('Page 13');
+    await page.locator('#thumbs button').first().click();
+    await expect(row).toBeVisible();
+    const mark = page.locator('#viewer .noteMarks i').first();
+    await expect(mark).toBeVisible();
+    expect(Math.abs((await mark.boundingBox()).y - (await row.boundingBox()).y)).toBeLessThan(3);
+    expect(errors).toEqual([]);
+  });
 });
 
 test('close releases subscription and worker; reopen starts without a fingerprint identity leak', async ({ page }) => {

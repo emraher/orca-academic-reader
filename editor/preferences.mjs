@@ -58,49 +58,70 @@ export function createPreferences() {
 }
 
 export function createPositionMemory({ preferences, getPosition, signal }) {
-  let current = null, timer, dirty = false;
+  let current = null, timer, lastPoint;
   const records = () => {
     const saved = read(positionsKey);
     return Array.isArray(saved) ? saved.filter(item => typeof item?.id === 'string') : [];
   };
   function flush() {
     clearTimeout(timer);
-    if (!dirty || !current || !preferences.state.remember || read(preferencesKey)?.remember !== true) return;
-    dirty = false;
+    if (!current || !preferences.state.remember) return;
+    // Closing an editor can precede the final scroll event. Sample its actual
+    // viewport, but never replay an idle tab's position over another reader's.
     const point = getPosition();
     if (!point) return;
+    if (lastPoint && point.page === lastPoint.page && point.scale === lastPoint.scale) {
+      // A restored page can be waiting for PDF.js to attach the actual page.
+      // Don't let an intermediate scroll erase a more precise saved location.
+      if (point.top == null || (point.left === lastPoint.left && point.top === lastPoint.top)) return;
+    }
+    if (read(preferencesKey)?.remember !== true) return;
     const entries = records().filter(entry => entry.id !== current);
     entries.unshift({ id: current, ...point });
-    if (!write(positionsKey, entries.slice(0, 60))) document.getElementById('preferenceStatus').hidden = false;
+    if (write(positionsKey, entries.slice(0, 60))) lastPoint = point;
+    else document.getElementById('preferenceStatus').hidden = false;
   }
   function changed() {
     if (!current || !preferences.state.remember) return;
-    dirty = true;
     clearTimeout(timer); timer = setTimeout(flush, 400);
   }
   function start(id, count) {
-    clearTimeout(timer); dirty = false;
+    clearTimeout(timer); lastPoint = null;
     current = id;
     if (!id || !preferences.state.remember) return;
     const item = records().find(record => record.id === id);
     if (!Number.isInteger(item?.page) || item.page < 1 || item.page > count) return;
     const target = { page: item.page, scale: validScale(item.scale) };
     if (Number.isFinite(item.left) && Number.isFinite(item.top)) Object.assign(target, { left: item.left, top: item.top });
+    lastPoint = target;
     return target;
   }
   const toggle = document.getElementById('remember');
   toggle.checked = preferences.state.remember;
   window.addEventListener('storage', event => {
+    if (event.key === positionsKey && current && preferences.state.remember) {
+      // Writers put the updated document first. A newer position from
+      // another tab supersedes even a pending save of our restored viewport.
+      if (records()[0]?.id === current) {
+        clearTimeout(timer);
+        lastPoint = getPosition() ?? lastPoint;
+      }
+      return;
+    }
     if (event.key && event.key !== preferencesKey) return;
     // A reader open in another tab can turn history off while a save is queued.
     toggle.checked = preferences.state.remember = read(preferencesKey)?.remember === true;
-    if (!toggle.checked) { clearTimeout(timer); dirty = false; }
+    if (!toggle.checked) { clearTimeout(timer); lastPoint = null; }
   }, { signal });
   toggle.addEventListener('change', () => {
     preferences.change('remember', toggle.checked);
-    if (toggle.checked) { changed(); flush(); }
-    else { dirty = false; write(positionsKey, null); }
+    if (toggle.checked) flush();
+    else {
+      clearTimeout(timer); lastPoint = null;
+      if (!write(positionsKey, null)) document.getElementById('preferenceStatus').hidden = false;
+    }
   }, { signal });
+  document.getElementById('viewerContainer').addEventListener('scrollend', flush, { signal });
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }, { signal });
   return { start, changed, flush };
 }
